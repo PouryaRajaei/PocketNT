@@ -214,6 +214,7 @@ public final class MainActivity extends PanelActivity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == Setup.PICK && setup != null) setup.picked(data.getData());
+        else if (request == Setup.PICK_POCKET && setup != null) setup.pocketPicked(data.getData());
         else if (request == VulkanDrivers.PICK) VulkanDrivers.picked(this, data.getData());
     }
 

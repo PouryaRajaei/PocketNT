@@ -48,3 +48,13 @@ The probe runs on a physical Android 11+ device with a synthetic frame, IME inse
 ## Monitor mode
 
 Connect an independent display, switch Windows to the external display, then open the second menu page and select **Use phone while Windows stays on monitor**. Click inside the monitor window to focus it. The session service holds a partial wake lock while projecting. Input is delivered by Android to focused windows. When Android routes keys to the phone, refocus the monitor before typing. Test with the phone display off and check the monitor remains active. A lock screen or a disconnected display can interrupt projection. Return to the phone from the session notification.
+
+## Import a PocketNT drive
+
+On first launch, choose **Import from PocketNT**. Shut down the guest in PocketNT before copying. After the license screen, use the Android folder picker to choose **PocketNT** with the summary **C:\**. Select the root that contains Windows, Users and Program Files. Tap **Use this folder**, then **Allow**. Leave the source Windows session off until the copy finishes. Android can keep the import running while you use other apps.
+
+The importer reads the selected tree through Android DocumentsProvider. It uses a fresh staging directory, checks core system hives, the user profile and POCKETNT.JOURNAL, and compares SHA-256 digests of the source stream and the local copy. It rescans the directory metadata and checks the journal again before activating the drive. The runtime refreshes its own guest support binaries on the destination. A cancelled or failed copy can be retried from setup. Existing DeskBridge installations are never overwritten by this option.
+
+This is a file migration. PocketNT 0.5.3 filters symbolic links, desktop.ini and files marked hidden from directory listings. The importer asks for known registry and profile paths explicitly. Other unlisted entries, NT extended attributes, Android preferences, shared drives and device-specific activations cannot be guaranteed. Keep the original until you have checked your applications and files. Drive D, if enabled separately, refers to shared phone storage.
+
+The physical-device probe also exercises a separate fixture with a user profile, registry journal, test application, Unicode paths, cancellation and a mid-copy journal change. It never writes to the original PocketNT drive.

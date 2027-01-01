@@ -402,4 +402,11 @@
 
     <string name="bar_capture_mouse">Capture mouse</string>
     <string name="mouse_capture_on">The mouse is captured by Windows. Open the PocketNT menu with a touch or the taskbar menu button to change the setting.</string>
+    <string name="import_pocket">Import from PocketNT</string>
+    <string name="import_about">Shut down Windows in PocketNT first. Choose the entire PocketNT C: drive, then tap Use this folder. Leave Windows closed during the copy. Apps, profiles and registry files are copied separately. Hidden items that PocketNT does not share, device settings and linked drives may be missing.</string>
+    <string name="import_choose">Choose PocketNT drive</string>
+    <string name="import_wrong">Select PocketNT → C: in the file picker, not the user folder or Downloads.</string>
+    <string name="import_scan">Check drive and registry</string>
+    <string name="import_copy">Copy and verify files</string>
+    <string name="import_done">Verified %1$d files. Check your programs and settings before removing the original installation.</string>
 </resources>

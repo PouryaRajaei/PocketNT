@@ -55,6 +55,9 @@ import java.util.function.Consumer;
  * then the work. libpntsetup.so (setup/ in the repository) reads the file and unpacks what PocketNT uses.
  */
 final class Setup {
+    static final int PICK_POCKET = 18;
+    private boolean importing;
+    private int imported;
     static final int PICK = 2;  // the request code of the file chooser
     private static final String TERMS = "https://www.microsoft.com/useterms";
     private static final long ROOT = 7_700_000_000L;  // the files of Windows, with some room to start
@@ -174,7 +177,13 @@ final class Setup {
         TextView note = text(string(R.string.language_note), 13, R.color.faint);
         note.setPadding(0, dp(4), 0, dp(16));
         col.addView(note);
+        if (back == null && !kernel.installed())
+            row(col, button(R.string.import_pocket, v -> {
+                importing = true;
+                show(Page.AGREE);
+            }));
         Button next = mainButton(R.string.next, v -> {
+            importing = false;
             prefs.edit().putString("windows language", image.language).apply();
             show(Page.AGREE);
         });
@@ -199,9 +208,10 @@ final class Setup {
         title(R.string.agree_title);
         LinearLayout card = card();
         card.addView(text(string(R.string.agree_windows), 15, R.color.ink));
+        if (importing) card.addView(text(string(R.string.import_about), 15, R.color.faint));
         TextView space = text(string(R.string.agree_space, gb(needed()), gb(free())), 15, needed() > free() ? R.color.warning : R.color.faint);
         space.setPadding(0, dp(6), 0, 0);
-        card.addView(space);
+        if (!importing) card.addView(space);
         CheckBox box = new CheckBox(activity);
         box.setText(string(R.string.agree_box));
         box.setTextColor(color(R.color.ink));
@@ -221,6 +231,7 @@ final class Setup {
             }
             prefs.edit().putBoolean("terms accepted", true).apply();
             show(Page.GET);
+            if (importing) pickPocket();
         }), button(R.string.agree_read, v -> open(TERMS)), button(R.string.back, v -> goBack()));
     }
 
@@ -237,6 +248,9 @@ final class Setup {
                     start(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS), null)), report);
             else row(card, report);
         }
+        if (back == null && !kernel.installed())
+            option(string(R.string.import_pocket), string(R.string.import_about),
+                    button(R.string.import_choose, v -> pickPocket()));
         Uri here = image.here(activity);
         long part = here != null ? 0 : image.part(activity);
         if (here != null) {
@@ -269,9 +283,9 @@ final class Setup {
     private String amount = "";  // of the download
 
     private void work() {
-        title(R.string.work_title);
+        title(importing ? R.string.import_pocket : R.string.work_title);
         about(string(R.string.work_about));
-        int[] names = STEPS;
+        int[] names = importing ? new int[]{R.string.work_download, R.string.import_scan, R.string.import_copy} : STEPS;
         LinearLayout card = card();
         for (int i = 0; i < 3; i++) {
             LinearLayout line = new LinearLayout(activity);
@@ -280,6 +294,7 @@ final class Setup {
             line.addView(amounts[i] = text("", 15, R.color.faint));
             bars[i] = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
             bars[i].setMax(1000);
+            if (importing && i == 1) bars[i].setIndeterminate(true);
             bars[i].setProgressTintList(ColorStateList.valueOf(color(R.color.accent)));
             if (i == 0 && !downloads) continue;
             card.addView(line);
@@ -331,6 +346,7 @@ final class Setup {
     private void ready() {
         title(R.string.ready_title);
         about(string(R.string.ready_about));
+        if (imported > 0) about(string(R.string.import_done, imported));
         LinearLayout card = card();
         for (int s : new int[] {R.string.ready_tap, R.string.ready_scroll, R.string.ready_bar}) {
             TextView t = text(string(s), 15, R.color.ink);
@@ -537,14 +553,16 @@ final class Setup {
             main.post(() -> {
                 if (page != Page.WORK) return;
                 for (int i = 0; i < line; i++) {
+                    bars[i].setIndeterminate(false);
                     bars[i].setProgress(1000);
                     amounts[i].setText("✓");
                 }
                 bars[line].setProgress((int) (at * 1000 / of));
                 if (line == 0) this.amount = amount;
+                if (importing && line == 1) return;
                 amounts[line].setText(line == 0 && flow != null ? amount + flow.speedText() : amount);
             });
-            SessionService.progress(activity, percent, waiting ? R.string.work_waiting : STEPS[line]);
+            SessionService.progress(activity, percent, waiting ? R.string.work_waiting : importing ? (line == 1 ? R.string.import_scan : R.string.import_copy) : STEPS[line]);
         }
         return !cancelled;
     }
@@ -561,6 +579,39 @@ final class Setup {
         } finally {
             process = null;
         }
+    }
+
+    private void pickPocket() {
+        importing = false;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                        DocumentsContract.buildDocumentUri(PocketImport.AUTHORITY, "/"));
+        try {
+            activity.startActivityForResult(picker, PICK_POCKET);
+        } catch (ActivityNotFoundException e) {
+            fail(string(R.string.error_no_chooser), false);
+        }
+    }
+
+    void pocketPicked(Uri uri) {
+        if (working || back != null || kernel.installed() || page != Page.GET) return;
+        if (!PocketImport.accepts(uri)) {
+            fail(string(R.string.import_wrong), false);
+            return;
+        }
+        importing = true;
+        run(false, () -> {
+            File tmp = fresh();
+            PocketImport copy = new PocketImport(activity.getContentResolver(), uri, tmp,
+                    (line, at, total) -> progress(line, at, total, false));
+            int count = copy.copy();
+            if (cancelled) throw new InterruptedException();
+            if (kernel.root().exists()) throw new IOException("Destination already exists");
+            kernel.replaceRoot(tmp);
+            imported = count;
+            prefs.edit().putString("windows version", "Imported from PocketNT").apply();
+        });
     }
 
     // ---- A root made on a computer ----
@@ -651,6 +702,7 @@ final class Setup {
             String message = why;
             main.post(() -> {
                 working = false;
+                importing = false;
                 SessionService.stop(activity);
                 if (activity.isDestroyed()) return;
                 activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
