@@ -640,6 +640,7 @@ struct Display {
     DisplayRequest requests[32];
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];
+    char quick[4096]{};  // Desktop settings snapshot, UTF-8. Protected by UserGuard.
     TrayIcon tray[16]{};
     u32 tray_count = 0;
     std::atomic<u32> tray_seq{0};

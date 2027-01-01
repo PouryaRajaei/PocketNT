@@ -752,7 +752,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
         inputLanguage = new InputLanguage(this, session, () -> panel != null && panel.connected(),
                 () -> panel != null && panel.imeConsumesText());
-        inputLanguage.addTo(frame);
+        if (this instanceof ProgramActivity) inputLanguage.addTo(frame);
 
         addKeyboardButton(frame);
 

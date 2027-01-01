@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Path "$work/gen","$work/classes","$work/dex" | Out
 Push-Location $work
 try {
     $id = 'com.pouryarajaei.deskbridge'
-    $name = if ($Probe) { "InputProbe" } else { "DeskBridge" }
+    $name = if ($Probe) { "InputProbe" } else { "WinMou" }
     $xml = Get-Content "$root/app/AndroidManifest.xml" -Raw
     if (!$xml.Contains('android:versionName="0.6.2"')) { throw 'Update the native payload first' }
     if ($Probe) {
@@ -24,9 +24,9 @@ try {
         $xml = $xml.Replace("</manifest>", '<instrumentation android:name="com.pocketnt.app.InputProbe" android:targetPackage="com.pouryarajaei.deskbridge.probe" /></manifest>')
         Copy-Item "$root/tests/android-input/InputProbe.java" gen
     }
-    $xml.Replace('com.pocketnt.app.files',"$id.files").Replace('com.pocketnt.app.documents',"$id.documents").Replace('com.pocketnt.app.apps',"$id.apps").Replace('@drawable/ic_launcher','@drawable/ic_menu_external') | Set-Content AndroidManifest.xml
+    $xml.Replace('com.pocketnt.app.files',"$id.files").Replace('com.pocketnt.app.documents',"$id.documents").Replace('com.pocketnt.app.apps',"$id.apps") | Set-Content AndroidManifest.xml
     Copy-Item "$root/app/res" res -Recurse
-    (Get-Content res/values/strings.xml -Raw).Replace('>PocketNT</string>', '>DeskBridge Dev</string>') | Set-Content res/values/strings.xml
+    if ($Probe) { (Get-Content res/values/strings.xml -Raw).Replace('>WinMou</string>', '>WinMou Probe</string>') | Set-Content res/values/strings.xml }
     & "$bt/aapt2.exe" compile --dir res -o compiled.zip
     & "$bt/aapt2.exe" link -o dev.apk -I $android --manifest AndroidManifest.xml --rename-manifest-package $id --java gen --debug-mode compiled.zip
     Get-ChildItem "$root/app/src",gen -Recurse -Filter *.java | ForEach-Object { '"' + $_.FullName.Replace('\','/') + '"' } | Set-Content sources.txt

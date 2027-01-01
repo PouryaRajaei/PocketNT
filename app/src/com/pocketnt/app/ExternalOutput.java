@@ -184,10 +184,6 @@ final class ExternalOutput {
         return activeDisplayName;
     }
 
-    int settingsDisplay() {
-        return presentation != null ? activeDisplayId : Display.DEFAULT_DISPLAY;
-    }
-
     void brightnessChanged(float value) {
         if (presentation != null) QuickSettingsActivity.applyBrightness(presentation.getWindow(), value);
     }
@@ -563,7 +559,6 @@ final class ExternalOutput {
             displayView = new ExternalDisplayView(getContext());
             FrameLayout frame = new FrameLayout(getContext());
             frame.addView(displayView, new FrameLayout.LayoutParams(-1, -1));
-            new InputLanguage(getContext(), session, session::running, () -> false).addTo(frame);
             setContentView(frame, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (w != null) {
@@ -697,8 +692,7 @@ final class ExternalOutput {
             clampCursor();
             float x = dst.left + cursorX * dst.width() / b.getWidth();
             float y = dst.top + cursorY * dst.height() / b.getHeight();
-            float density = getResources().getDisplayMetrics().density;
-            float size = Math.max(18f, 24f * density) * pointerSize / 100f;
+            float size = CursorArt.size(session.dpi() / 96f, dst.width() / b.getWidth(), pointerSize);
             cursorArt.draw(canvas, cursorShape, x, y, size);
             CursorArt.turn(this, cursorShape);
         }

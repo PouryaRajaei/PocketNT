@@ -20,6 +20,8 @@ void display_init(int w, int h);
                             const std::vector<std::string>& kernel_args);
 
 // Has the display do something with a file or an address: "open PATH" or "share PATH".
+bool quick_client();
+std::string quick_snapshot();
 bool tell_display(const std::string& text);
 // Ends every program and the session; the display learns whether to start it again.
 void end_session(bool restart);

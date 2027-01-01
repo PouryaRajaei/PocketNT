@@ -83,7 +83,10 @@ final class Session implements Link.Listener {
     private final Gamepads gamepads;
     private int edge;                     // see PanelActivity.edge()
 
+    private final DesktopQuickSettings quick;
+
     private Session(Context app) {
+        quick = new DesktopQuickSettings(app, this);
         this.app = app;
         kernel = new Kernel(app);
         sleep = new SessionSleep(app, this);
@@ -104,8 +107,15 @@ final class Session implements Link.Listener {
     }
 
     void quickSettings() {
+        if (link == null) return;
+        link.key(91, true);
+        link.press(65);
+        link.key(91, false);
+    }
+
+    void phoneSettings(int page, android.net.wifi.ScanResult network, boolean configure) {
         Context from = front != null ? front : desktop != null ? desktop : app;
-        QuickSettingsActivity.show(from, external.settingsDisplay());
+        QuickSettingsActivity.show(from, page, network, configure);
     }
 
     void brightnessChanged(float value) {
@@ -271,6 +281,7 @@ final class Session implements Link.Listener {
     }
 
     private void ended() {
+        quick.close();
         if (network != null) app.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network);
         network = null;
         sleep.ended();
@@ -630,7 +641,7 @@ final class Session implements Link.Listener {
                 return;
             }
             if (verb.equals("quicksettings")) {
-                quickSettings();
+                quick.command(what);
                 return;
             }
             if (verb.equals("taskbar")) {
