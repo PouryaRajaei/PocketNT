@@ -419,6 +419,7 @@ final class PanelView extends View {
     /** How large the pointer is drawn, in percent. */
     void setPointerSize(int percent) {
         pointerSize = percent;
+        setPointerIcon(pointerIcon());
         invalidate();
     }
 
@@ -430,8 +431,7 @@ final class PanelView extends View {
         float x = dst.left + cursorX * dst.width() / b.getWidth();
         float y = dst.top + cursorY * dst.height() / b.getHeight();
         if (x < -dp(24) || y < -dp(24) || x > getWidth() + dp(24) || y > getHeight() + dp(24)) return;
-        float z = Math.min(1f, Math.max(0f, (zoom - 1f) / 2f));
-        float size = dp(26 + 6 * z) * pointerSize / 100;  // as large as Android's own for a mouse, unless the user wants another
+        float size = CursorArt.size(unit, dst.width() / b.getWidth(), pointerSize);
         cursorArt.draw(canvas, cursorShape, x, y, size);
         CursorArt.turn(this, cursorShape);
     }
@@ -1193,7 +1193,10 @@ final class PanelView extends View {
     }
 
     private PointerIcon pointerIcon() {
-        return cursorShape == 1 && ownIcon != null ? ownIcon : PointerIcon.getSystemIcon(getContext(), pointer);
+        if (cursorShape == 1 && ownIcon != null) return ownIcon;
+        if (pointer == PointerIcon.TYPE_ARROW && shown != null && dst.width() > 0)
+            return cursorArt.desktopArrow(Math.round(CursorArt.size(unit, dst.width() / shown.getWidth(), pointerSize)));
+        return PointerIcon.getSystemIcon(getContext(), pointer);
     }
 
     @Override

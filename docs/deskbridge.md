@@ -1,4 +1,4 @@
-# DeskBridge development
+# WinMou development
 
 ## Memory page sizes
 
@@ -16,10 +16,10 @@ Hardware permissions still apply to a whole host page. Direct accesses can reach
 
 ## Desktop quick settings
 
-Click the wireless icon by the clock, press **Win+A**, or choose **Quick settings** in the app menu. The panel runs on Android over the desktop.
+Click the wireless icon by the clock, press **Win+A**, or choose **Quick settings** in the app menu. The shell draws the panel inside the Windows desktop, including the frame sent to a paired TV. Use the trackpad or mouse to select a tile, refresh or scroll a list. Choose **Manage on phone** for Android permissions and advanced settings. Passwords and pairing confirmations stay on the phone.
 
-* **Wi-Fi** shows recent results. Choose **Scan nearby** for a fresh scan. Android requires precise location and Location enabled. On Android 11 and later, approve the proposed network in the system dialog. Android 10 uses a network suggestion. Enterprise networks use advanced settings.
-* **Bluetooth** lists paired devices and scans for nearby classic and BLE devices for up to 15 seconds. Select a discoverable device to pair. Android manages profile connections.
+* **Wi-Fi** shows recent results. Use the refresh icon for a fresh scan. Android requires precise location and Location enabled. On Android 11 and later, approve the proposed network in the system dialog. Android 10 uses a network suggestion. Enterprise networks use advanced settings.
+* **Bluetooth** lists paired devices and starts discovery on refresh. The phone panel also provides a dedicated BLE scan. Select a discoverable device to pair. Android manages profile connections.
 * **VPN** reports the app’s current default network. On Android 11 and later with IPsec tunnel support, enter the server hostname, IPsec identity, username and password for IKEv2/MSCHAPv2 with a publicly trusted server certificate. Android stores one profile for this app. Connecting may replace another VPN and affect other apps. The status includes other providers and does not verify individual routes.
 * Brightness applies to app windows. The volume slider changes Android media volume.
 
@@ -61,14 +61,14 @@ Use PowerShell 7.3+, Android Studio with its bundled JDK, SDK 36, build-tools 36
 
 ```powershell
 ./scripts/desktop-dev.ps1 -BaseApk ../PocketNT-0.6.2.apk
-adb install -r build-dev/DeskBridge.apk
+adb install -r build-dev/WinMou.apk
 ./scripts/desktop-dev.ps1 -Probe -BaseApk ../PocketNT-0.6.2.apk
 adb install -r build-dev/InputProbe.apk
 adb shell am instrument -w com.pouryarajaei.deskbridge.probe/com.pocketnt.app.InputProbe
 adb uninstall com.pouryarajaei.deskbridge.probe
 ```
 
-The probe runs on a physical Android 11+ device with a synthetic frame, IME insets, input events and a local test socket. It does not boot Windows. DeskBridge Dev stores its Windows installation separately. To check the full workflow, run Windows setup, type in Notepad with the phone keyboard, rotate, hide and reopen the IME, and try single and double clicks with the trackpad.
+The probe runs on a physical Android 11+ device with a synthetic frame, IME insets, input events and a local test socket. It does not boot Windows. WinMou stores its Windows installation separately. To check the full workflow, run Windows setup, type in Notepad with the phone keyboard, rotate, hide and reopen the IME, and try single and double clicks with the trackpad.
 
 ## Monitor mode
 

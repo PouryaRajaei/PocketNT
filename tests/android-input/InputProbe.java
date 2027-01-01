@@ -45,8 +45,21 @@ public final class InputProbe extends Instrumentation {
                 android.app.Activity panel = startActivitySync(new android.content.Intent(ctx, QuickSettingsActivity.class)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
                 try {
+                    waitForIdleSync();
                     runOnMainSync(() -> {
                         try {
+                            android.view.View content = panel.findViewById(android.R.id.content);
+                            android.view.View left = find(panel, R.string.qs_airplane);
+                            android.view.View right = find(panel, R.string.qs_display);
+                            check(left.getTop() == right.getTop(), "tiles out of alignment");
+                            Bitmap preview = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
+                            android.graphics.Canvas canvas = new android.graphics.Canvas(preview);
+                            content.draw(canvas);
+                            float unit = preview.getWidth() / 360f;
+                            new CursorArt().draw(canvas, 32512, 88 * unit, 52 * unit, CursorArt.size(unit, 1, 100));
+                            try (java.io.OutputStream out = ctx.openFileOutput("quick.png", 0)) {
+                                preview.compress(Bitmap.CompressFormat.PNG, 100, out);
+                            }
                             for (int id : new int[]{R.string.qs_wifi, R.string.qs_bluetooth, R.string.qs_vpn}) {
                                 press(panel, id);
                                 if (id == R.string.qs_vpn && android.os.Build.VERSION.SDK_INT >= 30

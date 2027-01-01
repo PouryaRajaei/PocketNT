@@ -656,6 +656,8 @@ final class Link {
         send("N " + network);
     }
 
+    void quickState(String data) { send("Q " + data); }
+
     void battery(int state) {
         send("B " + state);
     }

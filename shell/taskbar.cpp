@@ -1,6 +1,7 @@
 // The taskbar: Start, the task switcher, the app's menu, a button for each window, the notification area, and the
 // clock. It also has the shell's keys.
 #include "taskbar.hpp"
+#include "quick.hpp"
 #include "files.hpp"
 #include "programs.hpp"
 #include "start.hpp"
@@ -41,7 +42,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, QuickSettings, Battery, Clock, Desktop };
+enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Language, QuickSettings, Battery, Clock, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -81,13 +82,53 @@ static bool look_at_battery() {
     return true;
 }
 
+// HKL belongs to the foreground thread, including when it uses its default layout.
+static HKL active_layout() {
+    HWND w = GetForegroundWindow();
+    return GetKeyboardLayout(w ? GetWindowThreadProcessId(w, nullptr) : 0);
+}
+
+static std::wstring language_label(HKL layout) {
+    LANGID lang = LOWORD(reinterpret_cast<ULONG_PTR>(layout));
+    if (PRIMARYLANGID(lang) == LANG_ENGLISH) return L"ENG";
+    if (PRIMARYLANGID(lang) == 0x29) return L"فا";
+    if (PRIMARYLANGID(lang) == LANG_ARABIC) return L"ع";
+    wchar_t label[16]{};
+    if (!GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SISO639LANGNAME, label, ARRAYSIZE(label))) return L"";
+    CharUpperBuffW(label, lstrlenW(label));
+    return label;
+}
+
+static HKL g_layout;
+
+static void choose_layout() {
+    HWND target = GetForegroundWindow();
+    HKL layouts[64];
+    int count = GetKeyboardLayoutList(ARRAYSIZE(layouts), layouts);
+    if (!target || count <= 0) return;
+    HMENU menu = ui::popup_menu();
+    for (int i = 0; i < count; ++i) {
+        wchar_t name[128]{};
+        LANGID lang = LOWORD(reinterpret_cast<ULONG_PTR>(layouts[i]));
+        GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SLOCALIZEDDISPLAYNAME, name, ARRAYSIZE(name));
+        AppendMenuW(menu, MF_STRING | (layouts[i] == g_layout ? MF_CHECKED : 0), i + 1,
+                    name[0] ? name : language_label(layouts[i]).c_str());
+    }
+    POINT at;
+    GetCursorPos(&at);
+    int choice = TrackPopupMenu(menu, Canvas::menu(TPM_RETURNCMD | TPM_BOTTOMALIGN), at.x, at.y, 0, g_window, nullptr);
+    DestroyMenu(menu);
+    if (choice > 0 && choice <= count)
+        PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(layouts[choice - 1]));
+}
+
 static RECT rect_of(Place p) {
     RECT all = bar();
     const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon;
     all.right -= g_edge;
     const int arrow = tray::count() > tray::on_bar() ? icon : 0;
-    const int quick = px(38);
-    int right = all.right - end - clock - battery - quick - tray - arrow - px(4), first = g_edge;
+    const int quick = px(52), language = px(42);
+    int right = all.right - end - clock - battery - quick - language - tray - arrow - px(4), first = g_edge;
     const int n = static_cast<int>(g_buttons.size()), room = right - first - 3 * button - px(4), each = std::min(px(172), n ? room / n : room);
     if (g_middle) {
         const int wide = 3 * button + (n ? px(4) + n * each : 0);
@@ -100,10 +141,11 @@ static RECT rect_of(Place p) {
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
         case Part::Battery: return {all.right - end - clock - battery, 0, all.right - end - clock, all.bottom};
+        case Part::Language: return {all.right - end - clock - battery - quick - language, 0, all.right - end - clock - battery - quick, all.bottom};
         case Part::QuickSettings: return {all.right - end - clock - battery - quick, 0, all.right - end - clock - battery, all.bottom};
-        case Part::Overflow: return {all.right - end - clock - battery - quick - tray - arrow, 0, all.right - end - clock - battery - quick - tray, all.bottom};
+        case Part::Overflow: return {all.right - end - clock - battery - quick - language - tray - arrow, 0, all.right - end - clock - battery - quick - language - tray, all.bottom};
         case Part::Tray: {
-            int x = all.right - end - clock - battery - quick - tray + p.index * icon;
+            int x = all.right - end - clock - battery - quick - language - tray + p.index * icon;
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
@@ -120,7 +162,7 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Battery, Part::QuickSettings, Part::Overflow})
+    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Battery, Part::Language, Part::QuickSettings, Part::Overflow})
         if (in({p})) return {p};
     for (int i = 0; i < tray::on_bar(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
@@ -308,7 +350,11 @@ static void draw(HDC to) {
         }
     c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 16);
     c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
-    c.symbol(0xE701, rect_of({Part::QuickSettings}), ui::kText, 16);
+    c.text(language_label(g_layout).c_str(), rect_of({Part::Language}), ui::kText, ui::font(12), DT_CENTER);
+    RECT wireless = rect_of({Part::QuickSettings}), sound = wireless;
+    wireless.right = sound.left = (wireless.left + wireless.right) / 2;
+    c.symbol(0xE701, wireless, ui::kText, 16);
+    c.symbol(0xE767, sound, ui::kText, 16);
 
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
         const Button &b = g_buttons[i];
@@ -490,7 +536,7 @@ static void menu(POINT at) {
         case kTasks: ui::open(L"taskmgr.exe"); break;
         case kRun: ui::run_dialog(g_window); break;
         case kDesktop: show_desktop(); break;
-        case kQuick: ui::to_android(L"quicksettings", L""); break;
+        case kQuick: quick::toggle(); break;
         case kMiddle: {
             const DWORD v = !g_middle;
             RegSetKeyValueW(HKEY_CURRENT_USER, kAdvanced, kAlign, REG_DWORD, &v, sizeof v);
@@ -520,7 +566,7 @@ static void key(const Key &k) {
         case 'M': show_desktop(); break;
         case 'S': start::toggle(); break;
         case 'N': tray::toggle_list(); break;
-        case 'A': ui::to_android(L"quicksettings", L""); break;
+        case 'A': quick::toggle(); break;
         case VK_ESCAPE: ui::open(L"taskmgr.exe"); break;
         default: snap(k.vk);
     }
@@ -531,9 +577,10 @@ static void click(Place p, POINT at) {
         case Part::Start: start::toggle(); break;
         case Part::Tasks: switcher::toggle(); break;
         case Part::Menu: ui::to_android(L"menu", L""); break;
-        case Part::QuickSettings: ui::to_android(L"quicksettings", L""); break;
+        case Part::Language: choose_layout(); break;
+        case Part::QuickSettings: quick::toggle(); break;
         case Part::Desktop: show_desktop(); break;
-        case Part::Battery: ui::to_android(L"quicksettings", L""); break;
+        case Part::Battery: quick::toggle(); break;
         case Part::Clock: tray::toggle_list(); break;
         case Part::Overflow: {
             const RECT r = rect_of(p);
@@ -631,12 +678,18 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_ERASEBKGND: return 1;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_TIMER:
+            if (wp == 2) {
+                HKL now = active_layout();
+                if (now != g_layout) { g_layout = now; changed(); }
+                return 0;
+            }
             if (bool news = tray::tidy(); look_at_battery() || news) changed();
             look_again();
             tell_reach();
             files::look_at_drives();
             return 0;
         case WM_DISPLAYCHANGE: {
+            quick::hide();
             const int before = px(96);
             ui::refresh_dpi();
             if (px(96) != before) close_popup();
@@ -749,11 +802,14 @@ static DWORD WINAPI run(void *) {
         place();
         tray::init();
         switcher::init();
+        quick::init();
         start::init();
         g_shell_hook = RegisterWindowMessageW(L"SHELLHOOK");
         RegisterShellHookWindow(g_window);
         for (int i = 0; i < static_cast<int>(ARRAYSIZE(kKeys)); i++)
             RegisterHotKey(g_window, i, kKeys[i].modifiers | (kKeys[i].vk == VK_TAB ? 0 : MOD_NOREPEAT), kKeys[i].vk);
+        g_layout = active_layout();
+        SetTimer(g_window, 2, 250, nullptr);
         SetTimer(g_window, kClock, 1000, nullptr);
         // Programs that run already put their icons here now.
         SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);

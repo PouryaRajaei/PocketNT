@@ -29,6 +29,7 @@
 #include "../registry.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
+#include "../win32k/host.hpp"
 #include "../win32k/session.hpp"
 #include "../win32k/win32k.hpp"
 #include "devices.hpp"
@@ -1389,6 +1390,14 @@ NTSYS(NtDeviceIoControlFile) {
         return s;
     }
     if (f->dev == Device::Android) {
+        if (c.arg32(5) == 0x222004) {
+            if (!win32k::quick_client() || !c.arg(8)) return st::ACCESS_DENIED;
+            const auto snapshot = win32k::quick_snapshot();
+            if (snapshot.size() + 1 > c.arg32(9)) return st::BUFFER_TOO_SMALL;
+            std::memcpy(gp<char>(c.arg(8)), snapshot.c_str(), snapshot.size() + 1);
+            complete_io(c, c.arg(1), c.arg(4), st::SUCCESS, snapshot.size() + 1);
+            return st::SUCCESS;
+        }
         s = android_ioctl(c.arg32(5), c.arg(6), c.arg32(7));
         complete_io(c, c.arg(1), c.arg(4), s, 0);
         return s;

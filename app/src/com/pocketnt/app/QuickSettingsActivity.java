@@ -58,12 +58,13 @@ public final class QuickSettingsActivity extends Activity {
     private static final int PERMISSIONS = 71, ADD_WIFI = 72, ENABLE_BLUETOOTH = 73;
     private static final int INK = 0xfff5f5f5, MUTED = 0xffc7c7c7, ACCENT = 0xff4cc2ff;
 
-    static void show(Context from, int display) {
+    static void show(Context from, int page, ScanResult network, boolean configure) {
         Intent intent = new Intent(from, QuickSettingsActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.putExtra("page", page).putExtra("network", network).putExtra("configure", configure);
         try {
             ActivityOptions options = ActivityOptions.makeBasic();
-            if (display >= 0) options.setLaunchDisplayId(display);
+            options.setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY);
             from.startActivity(intent, options.toBundle());
         } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
             try { from.startActivity(intent); }
@@ -99,35 +100,74 @@ public final class QuickSettingsActivity extends Activity {
         bluetooth = manager == null ? null : manager.getAdapter();
         connections = getSystemService(ConnectivityManager.class);
         audio = getSystemService(AudioManager.class);
-        if (state != null) page = state.getInt("page", 0);
-        ScrollView scroll = new ScrollView(this);
+        page = state == null ? getIntent().getIntExtra("page", 0) : state.getInt("page", 0);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(20), dp(12), dp(20), dp(16));
-        body.setBackground(background(0xff252525));
+        body.setClipToPadding(false);
+        scroll.setClipToOutline(true);
+        scroll.setBackground(background(0xff242424));
         scroll.addView(body);
         setContentView(scroll);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         getWindow().setGravity(Gravity.BOTTOM | Gravity.END);
-        sizeWindow();
         render();
+        if (state == null) requested(getIntent());
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        stopDiscovery();
+        setIntent(intent);
+        page = intent.getIntExtra("page", 0);
+        render();
+        requested(intent);
+    }
+
+    private void requested(Intent intent) {
+        ScanResult network = intent.getParcelableExtra("network");
+        if (page == 1 && network != null) chooseNetwork(network);
+        if (page == 3 && intent.getBooleanExtra("configure", false) && Build.VERSION.SDK_INT >= 30) configureVpn();
+    }
+
+    private ScrollView scroll;
+    private float scale;
     private void sizeWindow() {
-        int width = getResources().getDisplayMetrics().widthPixels;
-        int height = getResources().getDisplayMetrics().heightPixels;
-        getWindow().setLayout(Math.min(dp(490), width - dp(16)), Math.min(dp(610), height - dp(24)));
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        Session session = Session.get(this);
+        Link link = session.link();
+        android.graphics.Bitmap frame = link == null ? null : link.frame();
+        float unit = metrics.density;
+        if (frame != null && session.dpi() > 0) {
+            unit = session.dpi() / 96f * Math.min(metrics.widthPixels / (float) frame.getWidth(),
+                    metrics.heightPixels / (float) frame.getHeight());
+        }
+        int offset = Math.round(unit * 44);
+        scale = Math.max(1f, Math.min(metrics.density, Math.max(unit, metrics.density * .68f)));
+        scale = Math.min(scale, Math.min(metrics.widthPixels / 376f, (metrics.heightPixels - offset) / 404f));
+        scale = Math.max(0.8f, scale);
+        int height = Math.max(px(160), metrics.heightPixels - offset - px(20));
         WindowManager.LayoutParams at = getWindow().getAttributes();
-        at.x = dp(8);
-        at.y = dp(8);
+        at.width = Math.min(px(360), metrics.widthPixels - px(16));
+        at.height = Math.min(height, px(page == 0 ? 380 : 442));
+        at.x = px(10);
+        at.y = offset + px(10);
+        at.dimAmount = 0;
         at.screenBrightness = brightness(this);
         getWindow().setAttributes(at);
+        scroll.setBackground(background(0xff242424));
+        scroll.setPointerIcon(new CursorArt().desktopArrow(px(22)));
+    }
+
+    private int px(int value) { return Math.round(value * scale); }
+    private void type(TextView view, int size) {
+        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(size));
+        view.setIncludeFontPadding(false);
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        sizeWindow();
         render();
     }
 
@@ -203,13 +243,16 @@ public final class QuickSettingsActivity extends Activity {
     };
 
     private void render() {
+        sizeWindow();
+        scroll.scrollTo(0, 0);
         body.removeAllViews();
+        body.setPadding(px(18), px(page == 0 ? 16 : 8), px(18), 0);
         wifiList = bluetoothList = null;
         wifiTile = bluetoothTile = vpnTile = airplaneTile = null;
         battery = vpnStatus = message = null;
         volume = null;
         if (page != 0) action(R.string.qs_back, () -> { stopDiscovery(); page = 0; render(); });
-        text(getString(page == 1 ? R.string.qs_wifi : page == 2 ? R.string.qs_bluetooth : page == 3 ? R.string.qs_vpn : R.string.qs_title), 20, INK);
+        if (page != 0) text(getString(page == 1 ? R.string.qs_wifi : page == 2 ? R.string.qs_bluetooth : page == 3 ? R.string.qs_vpn : R.string.qs_title), 20, INK);
         if (page == 1) wifiPage();
         else if (page == 2) bluetoothPage();
         else if (page == 3) vpnPage();
@@ -227,14 +270,14 @@ public final class QuickSettingsActivity extends Activity {
         tile(row, R.string.qs_accessibility, R.drawable.ic_qs_accessibility, () -> settings(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         tile(row, R.string.qs_display, R.drawable.ic_qs_display, () -> settings(Settings.ACTION_DISPLAY_SETTINGS));
         rule();
-        text(getString(R.string.qs_brightness), 14, INK);
+
         SeekBar bright = new SeekBar(this);
         bright.setMax(95);
         float current = brightness(this);
         if (current < 0) current = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 150) / 255f;
         bright.setProgress(Math.round(Math.max(0, Math.min(1, current)) * 100) - 5);
         bright.setContentDescription(getString(R.string.qs_brightness));
-        body.addView(bright, new LinearLayout.LayoutParams(-1, dp(44)));
+        slider(bright, R.drawable.ic_qs_sun);
         bright.setOnSeekBarChangeListener(new Slider() {
             @Override public void onProgressChanged(SeekBar s, int progress, boolean user) {
                 if (!user) return;
@@ -244,28 +287,69 @@ public final class QuickSettingsActivity extends Activity {
                 Session.get(QuickSettingsActivity.this).brightnessChanged(value);
             }
         });
-        text(getString(R.string.qs_brightness_note), 12, MUTED);
-        action(R.string.qs_brightness_auto, () -> {
+        bright.setOnLongClickListener(v -> {
             getSharedPreferences("app", MODE_PRIVATE).edit().remove("windows_brightness").apply();
             applyBrightness(getWindow(), -1);
             Session.get(this).brightnessChanged(-1);
             render();
+            return true;
         });
-        text(getString(R.string.qs_volume), 14, INK);
         volume = new SeekBar(this);
         volume.setMax(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         volume.setContentDescription(getString(R.string.qs_volume));
-        body.addView(volume, new LinearLayout.LayoutParams(-1, dp(44)));
+        slider(volume, R.drawable.ic_qs_sound);
         volume.setOnSeekBarChangeListener(new Slider() {
             @Override public void onProgressChanged(SeekBar s, int progress, boolean user) {
                 if (user) try { audio.setStreamVolume(AudioManager.STREAM_MUSIC, progress, 0); }
                 catch (SecurityException e) { toast(R.string.qs_unavailable); }
             }
         });
-        text(getString(R.string.qs_volume_note), 12, MUTED);
-        rule();
-        battery = text("", 14, MUTED);
-        action(R.string.close, this::finish);
+        LinearLayout foot = row();
+        foot.setBackgroundColor(0xff1c1c1c);
+        LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(-1, px(51));
+        box.setMargins(-px(18), px(10), -px(18), 0);
+        foot.setLayoutParams(box);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(px(22), 0, px(12), 0);
+        battery = new TextView(this);
+        type(battery, 12);
+        battery.setTextColor(INK);
+        android.graphics.drawable.Drawable cell = getDrawable(R.drawable.ic_qs_cell);
+        cell.setBounds(0,0,px(22),px(16));
+        battery.setCompoundDrawablesRelative(cell,null,null,null);
+        battery.setCompoundDrawablePadding(px(6));
+        battery.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(battery, new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.ImageButton gear = new android.widget.ImageButton(this);
+        gear.setImageResource(R.drawable.ic_qs_gear);
+        gear.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        gear.setPadding(px(11),px(11),px(11),px(11));
+        gear.setBackgroundResource(android.R.drawable.list_selector_background);
+        gear.setContentDescription(getString(R.string.qs_advanced));
+        gear.setOnClickListener(v -> new AlertDialog.Builder(this).setItems(
+                new String[]{getString(R.string.qs_brightness_auto), getString(R.string.qs_advanced), getString(R.string.close)},
+                (d,i) -> { if (i == 0) bright.performLongClick(); else if (i == 1) settings(Settings.ACTION_SETTINGS); else finish(); }).show());
+        foot.addView(gear, px(40), px(40));
+    }
+
+    private void slider(SeekBar bar, int icon) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(px(5), 0, px(4), 0);
+        android.widget.ImageView image = new android.widget.ImageView(this);
+        image.setImageResource(icon);
+        line.addView(image, px(18), px(18));
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setSize(px(19), px(19));
+        thumb.setColor(ACCENT);
+        thumb.setStroke(px(4), 0xff404040);
+        bar.setThumb(thumb);
+        bar.setThumbOffset(px(10));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff999999));
+        bar.setPadding(px(16), 0, px(12), 0);
+        line.addView(bar, new LinearLayout.LayoutParams(0, px(48), 1));
     }
 
     private void wifiPage() {
@@ -574,7 +658,7 @@ public final class QuickSettingsActivity extends Activity {
         if (isDestroyed() || body == null) return;
         if (wifiTile != null) {
             boolean on = wifi != null && wifi.isWifiEnabled();
-            String ssid = ssid();
+            String ssid = ssidCaption = ssid();
             wifiTile.setText(getString(R.string.qs_wifi) + "\n" + (ssid.isEmpty() ? getString(on ? R.string.qs_on : R.string.qs_off) : ssid));
             selected(wifiTile, on);
             boolean bt = false;
@@ -594,7 +678,11 @@ public final class QuickSettingsActivity extends Activity {
             Intent state = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             int scale = state == null ? -1 : state.getIntExtra("scale", -1);
             int level = state == null ? -1 : state.getIntExtra("level", -1);
-            battery.setText(scale > 0 && level >= 0 ? getString(R.string.qs_battery, level * 100 / scale) : "");
+            battery.setVisibility(scale > 0 && level >= 0 ? View.VISIBLE : View.INVISIBLE);
+            if (scale > 0 && level >= 0) {
+                battery.setText(java.text.NumberFormat.getPercentInstance().format(level / (double) scale));
+                battery.setContentDescription(getString(R.string.qs_battery, level * 100 / scale));
+            }
         }
         updateWifi();
         updateBluetooth();
@@ -705,14 +793,63 @@ public final class QuickSettingsActivity extends Activity {
     }
     private void selected(Button b, boolean on) {
         b.setSelected(on);
-        b.setTextColor(on ? 0xff001b29 : INK);
-        b.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(on ? 0xff001b29 : INK));
-        b.setBackground(background(on ? ACCENT : 0xff333333));
+        b.invalidate();
     }
+
+    private final class Tile extends Button {
+        private final android.graphics.drawable.Drawable icon;
+        private final android.graphics.Paint ink = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final boolean detail;
+        Tile(int label, int image, Runnable click) {
+            super(QuickSettingsActivity.this);
+            icon = getDrawable(image).mutate();
+            detail = label != R.string.qs_airplane;
+            setBackground(null);
+            setAllCaps(false);
+            setText(label);
+            setOnClickListener(v -> click.run());
+            setPointerIcon(scroll.getPointerIcon());
+            setFocusable(true);
+            setPadding(0,0,0,0);
+        }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float mid = getWidth()/2f;
+            boolean highlight = isHovered() || isPressed() || isFocused();
+            ink.setStyle(android.graphics.Paint.Style.FILL);
+            ink.setColor(isSelected() ? (highlight ? 0xff75d1ff : ACCENT) : (highlight ? 0xff404040 : 0xff303030));
+            c.drawRoundRect(1,1,getWidth()-1,px(49),px(5),px(5),ink);
+            ink.setStyle(android.graphics.Paint.Style.STROKE);
+            ink.setStrokeWidth(Math.max(1,scale));
+            ink.setColor(isFocused() ? INK : 0x22ffffff);
+            c.drawRoundRect(1,1,getWidth()-1,px(49),px(5),px(5),ink);
+            int color = isSelected() ? 0xff071c27 : INK;
+            icon.setTint(color);
+            int x = Math.round(mid) - px(detail ? 17 : 9);
+            icon.setBounds(x,px(16),x+px(18),px(34));
+            icon.draw(c);
+            if (detail) {
+                ink.setColor(color);
+                ink.setStrokeWidth(Math.max(1,scale*1.25f));
+                c.drawLine(mid+px(9),px(21),mid+px(13),px(25),ink);
+                c.drawLine(mid+px(13),px(25),mid+px(9),px(29),ink);
+            }
+            ink.setStyle(android.graphics.Paint.Style.FILL);
+            ink.setTextAlign(android.graphics.Paint.Align.CENTER);
+            ink.setColor(INK);
+            ink.setTextSize(px(12));
+            String[] lines = getText().toString().split("\n", 2);
+            String caption = this == wifiTile && lines.length > 1 && !ssidCaption.isEmpty() ? ssidCaption : lines[0];
+            float width = ink.measureText(caption);
+            if (width > getWidth()) caption = caption.substring(0,ink.breakText(caption,true,getWidth()-px(14),null)) + "…";
+            c.drawText(caption,mid,px(68),ink);
+        }
+    }
+    private String ssidCaption = "";
+
     private TextView text(String value, int size, int color) {
         TextView t = new TextView(this);
         t.setText(value);
-        t.setTextSize(size);
+        type(t, size);
         t.setTextColor(color);
         t.setPadding(0, dp(7), 0, dp(7));
         body.addView(t);
@@ -733,16 +870,14 @@ public final class QuickSettingsActivity extends Activity {
     }
     private LinearLayout row() {
         LinearLayout row = new LinearLayout(this);
+        row.setBaselineAligned(false);
         body.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return row;
     }
     private Button tile(LinearLayout row, int label, int icon, Runnable click) {
-        Button button = button(getString(label), click);
-        button.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
-        button.setCompoundDrawablePadding(dp(6));
-        button.setTextSize(13);
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, dp(112), 1);
-        at.setMargins(dp(3), dp(6), dp(3), dp(6));
+        Button button = new Tile(label, icon, click);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, px(81), 1);
+        at.setMargins(px(5), px(6), px(5), px(6));
         row.addView(button, at);
         selected(button, false);
         return button;
@@ -752,9 +887,9 @@ public final class QuickSettingsActivity extends Activity {
         b.setAllCaps(false);
         b.setText(text);
         b.setTextColor(INK);
-        b.setTextSize(14);
-        b.setMinHeight(dp(48));
-        b.setPadding(dp(10), dp(8), dp(10), dp(8));
+        type(b, 14);
+        b.setMinHeight(px(40));
+        b.setPadding(px(10), px(6), px(10), px(6));
         b.setBackgroundTintList(null);
         b.setBackground(background(0xff333333));
         b.setOnClickListener(v -> click.run());
@@ -770,9 +905,9 @@ public final class QuickSettingsActivity extends Activity {
     }
     private void rule() {
         View v = new View(this);
-        v.setBackgroundColor(0xff484848);
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, dp(1));
-        at.setMargins(0, dp(12), 0, dp(8));
+        v.setBackgroundColor(0xff363636);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, px(1));
+        at.setMargins(-px(18), px(10), -px(18), px(9));
         body.addView(v, at);
     }
     private void toast(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }

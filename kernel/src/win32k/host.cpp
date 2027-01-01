@@ -1588,6 +1588,11 @@ void take_line(const std::string& line, Client* from = nullptr) {
         std::thread([network = std::strtoull(line.c_str() + 1, nullptr, 10)] { network_changed(network); }).detach();  // it waits for a service
         return;
     }
+    if (from && line.starts_with("Q ") && line.size() - 2 < sizeof display().quick) {
+        UserGuard guard;
+        std::memcpy(display().quick, line.c_str() + 2, line.size() - 1);
+        return;
+    }
     if (line[0] == 'B') {
         unsigned state;
         if (std::sscanf(line.c_str(), "B %u", &state) == 1 && state < 4096 && (state & 255) <= 100) {
@@ -1799,6 +1804,16 @@ void want_translations() {
 void want_event_log() {
     u32 none = 0;
     if (display().event_log.compare_exchange_strong(none, 1)) display().ev.notify_all();
+}
+
+bool quick_client() {
+    UserGuard guard;
+    return shell_pid() && shell_pid() == current_pid();
+}
+
+std::string quick_snapshot() {
+    UserGuard guard;
+    return display().quick;
 }
 
 bool tell_display(const std::string& text) {

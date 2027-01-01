@@ -30,6 +30,24 @@ final class CursorArt {
     private Bitmap picture;
     private float pictureX, pictureY, pictureUnit;  // where it points, and its pixels to a unit
 
+    static float size(float unit, float scale, int percent) {
+        return Math.max(16f, 22f * unit * scale) * percent / 100f;
+    }
+
+    private PointerIcon arrowIcon;
+    private int arrowPixels;
+
+    PointerIcon desktopArrow(int pixels) {
+        pixels = Math.max(10, Math.min(256, pixels));
+        if (arrowIcon == null || pixels != arrowPixels) {
+            Bitmap bitmap = Bitmap.createBitmap(pixels + 6, pixels + 6, Bitmap.Config.ARGB_8888);
+            draw(new Canvas(bitmap), 32512, 2, 2, pixels);
+            arrowIcon = PointerIcon.create(bitmap, 2, 2);
+            arrowPixels = pixels;
+        }
+        return arrowIcon;
+    }
+
     CursorArt() {
         fill.setStyle(Paint.Style.FILL);
         line.setStyle(Paint.Style.STROKE);
@@ -139,14 +157,14 @@ final class CursorArt {
     private void arrow(Canvas c) {
         path.reset();
         path.moveTo(4f, 1.5f);
-        path.lineTo(4f, 18.2f);
-        path.lineTo(8.25f, 14f);
-        path.lineTo(11.6f, 21.8f);
-        path.lineTo(14.55f, 20.55f);
-        path.lineTo(11.2f, 12.85f);
-        path.lineTo(17.25f, 12.85f);
+        path.lineTo(4f, 18f);
+        path.lineTo(7.95f, 14.1f);
+        path.lineTo(11.15f, 21.6f);
+        path.lineTo(14.1f, 20.35f);
+        path.lineTo(10.95f, 13f);
+        path.lineTo(16.5f, 13f);
         path.close();
-        desktopFill(c, 1.1f);
+        desktopFill(c, 1.25f);
     }
 
     /** Lines in white with a dark core, which stand out on anything. */

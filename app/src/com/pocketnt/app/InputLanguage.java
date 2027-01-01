@@ -104,7 +104,7 @@ final class InputLanguage extends TextView implements Runnable {
             int layout = session.inputLayout();
             String language;
             String name;
-            if (layout != 0 && layout != session.defaultInputLayout()) {
+            if (layout != 0 && !ime.getAsBoolean()) {
                 language = KeyboardLayouts.language(layout);
                 name = KeyboardLayouts.name(layout);
             } else {
