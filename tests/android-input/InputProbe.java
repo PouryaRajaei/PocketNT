@@ -1,0 +1,109 @@
+package com.pocketnt.app;
+
+import android.app.Instrumentation;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.net.LocalServerSocket;
+import android.net.LocalSocket;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.UUID;
+
+/** Run in the separate probe APK. Exercise real Android IME calls and the host wire protocol. */
+public final class InputProbe extends Instrumentation {
+    @Override public void onCreate(Bundle args) { start(); }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private Throwable error;
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        String name = "desk-test-" + UUID.randomUUID();
+        try (LocalServerSocket server = new LocalServerSocket(name)) {
+            Link link = new Link(name, 0, 800, 600, new Link.Listener() {});
+            try (LocalSocket socket = server.accept()) {
+                socket.setSoTimeout(5000);
+                BufferedReader lines = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
+                runOnMainSync(() -> {
+                    try { exercise(link); } catch (Throwable t) { error = t; }
+                });
+                if (error != null) throw error;
+                StringBuilder text = new StringBuilder();
+                boolean click = false, moved = false;
+                for (String line; (line = lines.readLine()) != null && !line.equals("t END"); ) {
+                    if (line.startsWith("t ")) text.append(line.substring(2));
+                    if (line.equals("k 8 1")) text.deleteCharAt(text.length()-1);
+                    if (line.matches("m [0-9]+ [0-9]+ 1")) click = true;
+                    if (line.matches("m [0-9]+ [0-9]+ 0 [1-9][0-9]* 0")) moved = true;
+                }
+                check(text.toString().equals("سلام!bookoo"), "wire text " + text);
+                check(click && moved, "click=" + click + ", move=" + moved);
+                result.putString("result", "PASS: portrait IME overlay, composition, reconnect, repeats, click and movement");
+                finish(-1, result);
+            } finally { link.close(); }
+        } catch (Throwable t) {
+            result.putString("error", android.util.Log.getStackTraceString(t));
+            finish(0, result);
+        }
+    }
+
+    private void exercise(Link link) {
+        android.content.res.Configuration config = new android.content.res.Configuration();
+        config.orientation = android.content.res.Configuration.ORIENTATION_PORTRAIT;
+        PanelView panel = new PanelView(getTargetContext().createConfigurationContext(config));
+        panel.attach(link, 96);
+        panel.layout(0, 0, 800, 1200);
+        panel.show(Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888));
+        Bitmap frame = Bitmap.createBitmap(800, 1200, Bitmap.Config.ARGB_8888);
+        frame.eraseColor(0xff208080);
+        panel.show(frame);
+        panel.setCaret(new Rect(30, 1150, 35, 1170), new Rect(0, 0, 800, 1200));
+        Bitmap target = Bitmap.createBitmap(800, 1200, Bitmap.Config.ARGB_8888);
+        for (int height : new int[]{0, 480, 600, 0, 590, 0}) {
+            panel.onApplyWindowInsets(new android.view.WindowInsets.Builder()
+                    .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, height)).build());
+            target.eraseColor(0);
+            panel.draw(new android.graphics.Canvas(target));
+            check(target.getPixel(40, 1195) == 0xff208080, "portrait bottom moved at " + height);
+        }
+        panel.setCaret(new Rect(), new Rect());
+        panel.showKeyboard(true);
+        InputConnection a = panel.onCreateInputConnection(new EditorInfo());
+        a.beginBatchEdit();
+        a.setComposingText("س", 1);
+        a.setComposingText("سلا", 1);
+        a.setComposingText("سلام", 1);
+        check("سلام".contentEquals(a.getTextBeforeCursor(20, 0)), "IME context");
+        a.commitText("سلام", 1);
+        a.endBatchEdit();
+        a.setComposingRegion(0, 4);
+        a.commitText("سلام!", 1);
+        panel.setCaret(new Rect(20, 30, 22, 50), new Rect(0, 0, 800, 600));
+        a.setComposingText("bo", 1);
+        InputConnection b = panel.onCreateInputConnection(new EditorInfo());
+        check(!a.commitText("bo", 1), "stale IME");
+        b.setComposingText("boo", 1);
+        b.commitText("book", 1);
+        b.finishComposingText();
+        b.commitText("o", 1);
+        b.commitText("o", 1);
+        if (!panel.mouseMode()) panel.toggleMouse();
+        long t = SystemClock.uptimeMillis();
+        int i = 0;
+        for (int action : new int[]{0, 1, 0, 2, 1}) {
+            MotionEvent event = MotionEvent.obtain(t, t + i * 12, action, i < 3 ? 100 : 150, 500, 0);
+            panel.dispatchTouchEvent(event);
+            event.recycle();
+            i++;
+        }
+        link.text("END");
+    }
+}
