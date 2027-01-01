@@ -144,12 +144,13 @@ final class SoftKeys extends FrameLayout {
         if (getVisibility() != VISIBLE) reserve(0);
     }
 
-    /** Android's keyboard takes the place of this one, which stays reserved until that one goes, too. */
+    /** Android's keyboard takes the place of this one, which releases its dock. */
     void giveWay() {
         if (getVisibility() != VISIBLE) return;
         reset();
         clipboard.removePrimaryClipChangedListener(changed);
         setVisibility(GONE);
+        release();
         if (!embedded) host.softChanged();
         panel.requestFocus();
     }
@@ -196,8 +197,7 @@ final class SoftKeys extends FrameLayout {
                 "text/html", "UTF-8", null);
     }
 
-    // Only a portrait dock reserves space. Keep it while Android's keyboard is there instead, so that
-    // Windows does not change its resolution twice. Closing, rotation or a floating keyboard clears it.
+    // Clear the dock as soon as the built-in keyboard leaves.
     private void reserve(int height) {
         if (embedded || height == panel.getPaddingBottom() || !(host instanceof MainActivity)) return;
         panel.setPadding(0, 0, 0, height);
@@ -217,7 +217,7 @@ final class SoftKeys extends FrameLayout {
             post(() -> {
                 if (embedded || web == null || landscape != (getWidth() > getHeight())) return;
                 keys.set(l, t, r, b);
-                if (portrait && !landscape && isShown() && docked >= 0 && docked < 1)
+                if (!host.keyboardShown && portrait && !landscape && isShown() && docked >= 0 && docked < 1)
                     reserve(Math.round(docked * panel.getHeight()));
             });
         }

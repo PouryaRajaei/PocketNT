@@ -81,6 +81,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Draw the IME over a stable desktop. Older releases require resize to report IME insets.
+        if (Build.VERSION.SDK_INT >= 30)
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
         session = Session.get(this);
         language = getResources().getConfiguration().getLocales();
         theme = theme(getResources().getConfiguration());
@@ -258,6 +262,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             if (soft != null) soft.reset();
             panel.releaseKeys();
             if (session.gamepads() != null) session.gamepads().release();
+            if (isExternalOutputActive()) session.external().resumeInput();
             return;
         }
         Older.hideBars(getWindow());  // Android may have shown them again meanwhile
@@ -281,7 +286,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected void matchCapture() {
         if (panel == null) return;
         boolean on = wantsCapture() && link() != null && bar.getVisibility() != View.VISIBLE;
-        MouseCapture.match(panel, on);
+        MouseCapture.match(panel, on && !session.external().ownsPointer());
         if (pointerSpeedButton != null)
             pointerSpeedButton.setText(getString(R.string.pointer_speed, MouseCapture.speedPercent(this)));
         if (captureButton == null) return;
@@ -409,7 +414,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private void captureKeys() {
         if (Build.VERSION.SDK_INT < 37) return;
         WindowManager.LayoutParams at = getWindow().getAttributes();
-        at.setKeyboardCaptureEnabled(true);
+        MouseCapture.captureKeyboard(at);
         getWindow().setAttributes(at);
     }
 
@@ -761,7 +766,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
         panel.onKeyboard(height -> {
             if (height > 0 && !soft.hasFocus()) soft.giveWay();
-            if (height == 0 && keyboardShown) soft.release();
+            if (height == 0) soft.release();
             keys.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
             keys.setTranslationY(-height - clear.bottom);  // upright, the panel ends above Android's own bar
             keyboardShown = height > 0;

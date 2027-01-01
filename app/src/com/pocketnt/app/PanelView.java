@@ -64,6 +64,7 @@ final class PanelView extends View {
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
     private String typed;  // how much of it Windows has already, null where it is drawn here
+    private int inputGeneration;
     private String sent = "";  // what the keyboard has committed where the caret is
     private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
@@ -80,6 +81,11 @@ final class PanelView extends View {
 
     /** Input goes to this link from now on, to a Windows of this DPI. */
     void attach(Link l, int dpi) {
+        if (link != l) {
+            inputGeneration++;
+            sent = composing = "";
+            typed = null;
+        }
         link = l;
         displayDpi(dpi);
     }
@@ -221,8 +227,7 @@ final class PanelView extends View {
         else type(s);
         composing = "";
         typed = null;
-        sent += s;
-        if (sent.length() > 400) sent = sent.substring(sent.length() - 200);
+        remember(s);
         if (externalTouchpad && externalSync != null) externalSync.onComposing("");
         invalidate();
     }
@@ -240,6 +245,11 @@ final class PanelView extends View {
         sent = sent.substring(0, sent.length() - length);
         typed = composing = s;
         return true;
+    }
+
+    private void remember(String text) {
+        sent += text;
+        if (sent.length() > 400) sent = sent.substring(sent.offsetByCodePoints(sent.length(), -200));
     }
 
     /** Makes s of what Windows has. */
@@ -387,16 +397,7 @@ final class PanelView extends View {
         panX = Math.max(-overX, Math.min(overX, panX));
         panY = Math.max(-overY, Math.min(overY, panY));
         float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
-        // Above the soft keyboard, enough of the desktop slides up to keep the caret (or taskbar) in sight.
-        if (covered > 0) {
-            float visibleBottom = getHeight() - covered;
-            if (!caret.isEmpty()) {
-                float below = top + (caret.bottom + 24 * unit) * scale - visibleBottom;
-                if (below > 0) top -= below;
-            } else if (top + h > visibleBottom) {
-                top = Math.max(0, visibleBottom - h);
-            }
-        }
+        // Keep the viewport and touch mapping fixed when the IME overlays the desktop.
         boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f && Math.abs(w / bw - 1f) < 0.005f;
         if (exactOneToOne) {
             float rl = Math.round(left), rt = Math.round(top);
@@ -1212,7 +1213,6 @@ final class PanelView extends View {
     private boolean cursorKnown;               // the pointer has been somewhere but the corner
     private float cursorX = -1, cursorY = -1;  // in desktop pixels
     private int virtualButtons;
-    private long cursorMovedAt;                // ms when a finger last moved it
     private long lastLocalCursor;              // ms when we last moved the pointer ourselves
     private long clickPulseUntil;
     private boolean mouseTouching;
@@ -1331,30 +1331,33 @@ final class PanelView extends View {
 
     /** Moves the pointer by a finger's travel in the view; faster fingers go further. */
     private void moveCursorBy(float dx, float dy) {
+        moveCursorBy(dx, dy, SystemClock.uptimeMillis());
+    }
+
+    private void moveCursorBy(float dx, float dy, long now) {
         Bitmap b = shown;
         if (b == null || link == null) return;
         updateDst();
         if (dst.width() == 0 || dst.height() == 0) return;
-        long now = SystemClock.uptimeMillis();
         float travel = (float) Math.hypot(dx, dy);
         if (travel > 0) {
             long gap = mouseMoveAt == 0 ? 0 : now - mouseMoveAt;
             if (gap > 80) mouseSpeed = 0;
             else if (gap > 0) {
-                float dt = Math.max(4, Math.min(80, gap));
+                float dt = Math.max(1, gap);
                 float speed = travel / getResources().getDisplayMetrics().density / dt;
-                mouseSpeed = mouseSpeed > 0 ? mouseSpeed * 0.55f + speed * 0.45f : speed;
+                float weight = (float) -Math.expm1(-dt / 24f);
+                mouseSpeed += weight * (speed - mouseSpeed);
             }
             mouseMoveAt = now;
         } else {
             mouseMoveAt = now;
             mouseSpeed = 0;
         }
-        float gain = (1 + 0.6f * smooth((mouseSpeed - 0.35f) / 1.15f)) * MouseCapture.speed(getContext());
+        float gain = (0.75f + 1.05f * smooth((mouseSpeed - 0.08f) / 1.1f)) * MouseCapture.speed(getContext());
         float sx = b.getWidth() / dst.width(), sy = b.getHeight() / dst.height();
         cursorX += dx * sx * gain;
         cursorY += dy * sy * gain;
-        cursorMovedAt = now;
         clampCursor();
         keepCursorInView();
         sendMoved(dx * sx * gain, dy * sy * gain);
@@ -1478,8 +1481,6 @@ final class PanelView extends View {
     private void releaseVirtualMouse() {
         removeCallbacks(mLongPress);
         removeCallbacks(mTwoLongPress);
-        removeCallbacks(clickAfterAll);
-        awayAt = 0;
         if (virtualButtons != 0) {
             virtualButtons = 0;
             if (link != null && cursorX >= 0 && cursorY >= 0) {
@@ -1543,7 +1544,7 @@ final class PanelView extends View {
                 ensureCursor();
                 mouseTouching = true;
                 mouseSpeed = 0;
-                mouseMoveAt = 0;
+                mouseMoveAt = e.getEventTime();
                 mDownX = mLastX = e.getX();
                 mDownY = mLastY = e.getY();
                 if (externalTouchpad) {
@@ -1609,7 +1610,7 @@ final class PanelView extends View {
                     float x = e.getPointerCount() > 1 ? averageAll(e, true) : e.getX();
                     float y = e.getPointerCount() > 1 ? averageAll(e, false) : e.getY();
                     float dx = x - mLastX, dy = y - mLastY;
-                    if (dx != 0 || dy != 0) moveCursorBy(dx, dy);
+                    if (dx != 0 || dy != 0) moveCursorBy(dx, dy, e.getEventTime());
                     mLastX = x;
                     mLastY = y;
                     if (externalTouchpad) invalidate();
@@ -1631,17 +1632,16 @@ final class PanelView extends View {
                 if (mDoing == M_ONE) {
                     float x = e.getX(), y = e.getY();
                     float dx = x - mLastX, dy = y - mLastY;
-                    if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(3)) {
+                    if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(2)) {
                         mMoved = true;
                         removeCallbacks(mLongPress);
-                        if (awayAt != 0) {  // a tap still waits: it is for where the pointer was
-                            removeCallbacks(clickAfterAll);
-                            clickAfterAll.run();
-                        }
-                        dx = x - mDownX;
-                        dy = y - mDownY;
+                        // Consume the tap slop without jumping when a drag starts.
+                        float distance = (float) Math.hypot(x - mDownX, y - mDownY);
+                        float fraction = 1 - dp(2) / distance;
+                        dx = (x - mDownX) * fraction;
+                        dy = (y - mDownY) * fraction;
                     }
-                    if (mMoved && (dx != 0 || dy != 0)) moveCursorBy(dx, dy);
+                    if (mMoved && (dx != 0 || dy != 0)) moveCursorBy(dx, dy, e.getEventTime());
                     mLastX = x;
                     mLastY = y;
                 }
@@ -1678,7 +1678,7 @@ final class PanelView extends View {
                 removeCallbacks(mTwoLongPress);
                 if (mDoing == M_ONE) {
                     if (mMoved || mDragHeld) releaseDrag();
-                    else tapMouse(e.getX(), e.getY(), e.getEventTime());
+                    else clickAtCursor(MB_LEFT);
                 } else if (mDragHeld) {
                     releaseDrag();
                 }
@@ -1707,49 +1707,6 @@ final class PanelView extends View {
             default:
                 return true;
         }
-    }
-
-    // Two taps away from a pointer that has been left alone open what is under the finger. Its first tap waits for the second, so that
-    // nothing is clicked at the pointer; right after the pointer was moved, taps are for what it points at.
-    private float awayX, awayY;
-    private long awayAt;
-    private final Runnable clickAfterAll = () -> {
-        awayAt = 0;
-        clickAtCursor(MB_LEFT);
-    };
-
-    private void tapMouse(float x, float y, long now) {
-        if (externalTouchpad) {
-            clickAtCursor(MB_LEFT);
-            return;
-        }
-        if (awayAt != 0 && Math.hypot(x - awayX, y - awayY) < dp(40)) {
-            awayAt = 0;
-            removeCallbacks(clickAfterAll);
-            cursorX = toDesktopX(x);
-            cursorY = toDesktopY(y);
-            clampCursor();
-            cursorMovedAt = SystemClock.uptimeMillis();
-            sendCursor();
-            clickAtCursor(MB_LEFT);
-            clickAtCursor(MB_LEFT);
-            return;
-        }
-        awayAt = 0;
-        Bitmap b = shown;
-        boolean away = false;
-        if (b != null && dst.width() > 0 && SystemClock.uptimeMillis() - cursorMovedAt > 2000) {
-            float atX = dst.left + cursorX * dst.width() / b.getWidth(), atY = dst.top + cursorY * dst.height() / b.getHeight();
-            away = Math.hypot(x - atX, y - atY) > dp(64);
-        }
-        if (!away) {
-            clickAtCursor(MB_LEFT);
-            return;
-        }
-        awayX = x;
-        awayY = y;
-        awayAt = now;
-        postDelayed(clickAfterAll, 300);
     }
 
     /** Two fingers: apart they zoom the desktop in the view, together they turn the wheel. */
@@ -1833,7 +1790,7 @@ final class PanelView extends View {
         return Math.max(1, getHeight() * percent / 100);
     }
 
-    /** A percentage of the panel in the current orientation. Zero keeps the usual pan to the caret. */
+    /** A percentage of the panel in the current orientation. Zero keeps the viewport fixed. */
     void typingHeight(int percent) {
         typingHeight = Math.max(0, Math.min(100, percent));
         invalidate();
@@ -1934,58 +1891,132 @@ final class PanelView extends View {
 
     @Override
     public InputConnection onCreateInputConnection(EditorInfo out) {
+        final int generation = ++inputGeneration;
         if (!keyboardWanted && !composingKeys) return null;
         out.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         out.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_ACTION_NONE;
-        sent = "";
-        return new BaseInputConnection(this, false) {
+        out.initialSelStart = out.initialSelEnd = sent.length() + composing.length();
+        return new BaseInputConnection(this, true) {
+            private boolean active() {
+                return generation == inputGeneration && link != null;
+            }
+
+            private int batch;
+            private void selectionChanged() {
+                if (batch != 0 || !active()) return;
+                int end = sent.length() + composing.length();
+                getContext().getSystemService(InputMethodManager.class).updateSelection(
+                        PanelView.this, end, end, composing.isEmpty() ? -1 : sent.length(),
+                        composing.isEmpty() ? -1 : end);
+            }
+
+            @Override public boolean beginBatchEdit() { batch++; return true; }
+            @Override public boolean endBatchEdit() {
+                if (batch > 0) batch--;
+                selectionChanged();
+                return batch > 0;
+            }
+
+            // Give the IME a real cursor and composing span. An always-empty editor
+            // causes some keyboards to replay the current word on every update.
+            @Override
+            public android.text.Editable getEditable() {
+                android.text.SpannableStringBuilder buffer = new android.text.SpannableStringBuilder();
+                if (active()) {
+                    buffer.append(composing);
+                    if (buffer.length() > 0) BaseInputConnection.setComposingSpans(buffer);
+                    buffer.insert(0, sent);
+                }
+                android.text.Selection.setSelection(buffer, buffer.length());
+                return buffer;
+            }
+
+            @Override
+            public void closeConnection() {
+                if (active()) {
+                    finishComposingText();
+                    sent = "";
+                    inputGeneration++;
+                }
+                super.closeConnection();
+            }
+
             // What the keyboard composes (pinyin, word suggestions) is drawn at the caret
             // and sent once the keyboard commits it; without a caret it is sent at once.
             @Override
             public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                if (!active()) return false;
                 compose(text.toString());
+                selectionChanged();
                 return true;
             }
 
             @Override
             public boolean finishComposingText() {
+                if (!active()) return false;
                 if (!composing.isEmpty()) composed(composing);
+                selectionChanged();
                 return true;
             }
 
             @Override
             public boolean setComposingRegion(int start, int end) {
-                return again(Math.abs(end - start));
+                if (!active() || Math.min(start, end) < 0
+                        || Math.max(start, end) != sent.length() + composing.length()) return false;
+                int length = Math.abs(end - start);
+                if (length == composing.length()) return true;
+                if (length == 0) return finishComposingText();
+                boolean resumed = again(length);
+                selectionChanged();
+                return resumed;
             }
 
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
+                if (!active()) return false;
                 composed(text.toString());
+                selectionChanged();
                 return true;
             }
 
             @Override
             public boolean deleteSurroundingText(int before, int after) {
                 // The preedit is drawn locally. Surrounding text belongs to Windows.
-                if (before < 0 || after < 0 || link == null) return false;
+                if (!active() || before < 0 || after < 0) return false;
+                boolean replay = typed != null && before > 0;
+                if (replay) retype("");
+                int known = Math.min(before, sent.length());
+                int presses = before - known + sent.codePointCount(sent.length() - known, sent.length());
                 sent = after > 0 ? "" : sent.substring(0, Math.max(0, sent.length() - before));
-                for (int i = 0; i < before; i++) link.press(8);
+                for (int i = 0; i < presses; i++) link.press(8);
+                if (replay) retype(composing);
                 for (int i = 0; i < after; i++) link.press(46);
+                selectionChanged();
                 return true;
             }
 
             @Override
+            public boolean deleteSurroundingTextInCodePoints(int before, int after) {
+                if (before < 0 || after < 0) return false;
+                int points = Math.min(before, sent.codePointCount(0, sent.length()));
+                int units = sent.length() - sent.offsetByCodePoints(sent.length(), -points);
+                return deleteSurroundingText(before - points + units, after);
+            }
+
+            @Override
             public boolean sendKeyEvent(KeyEvent event) {
+                if (!active()) return false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     int c = event.getUnicodeChar();
-                    if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) sent = sent.substring(0, Math.max(0, sent.length() - 1));
-                    else if (c > 32) sent += new String(Character.toChars(c));
+                    if (event.getKeyCode() == KeyEvent.KEYCODE_DEL && !sent.isEmpty()) sent = sent.substring(0, sent.offsetByCodePoints(sent.length(), -1));
+                    else if (c > 32) remember(new String(Character.toChars(c)));
                     else if (!KeyEvent.isModifierKey(event.getKeyCode())) sent = "";
                 }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) PanelView.this.onKeyDown(event.getKeyCode(), event);
                 if (event.getAction() == KeyEvent.ACTION_UP) PanelView.this.onKeyUp(event.getKeyCode(), event);
+                selectionChanged();
                 return true;
             }
         };
@@ -2165,6 +2196,7 @@ final class PanelView extends View {
 
     /** The window lost the focus: what was held will not be seen going up. */
     void releaseKeys() {
+        sent = "";
         for (int vk : held.values()) link.key(vk, false);
         held.clear();
         releaseVirtualMouse();
