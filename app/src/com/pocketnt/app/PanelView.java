@@ -64,6 +64,7 @@ final class PanelView extends View {
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
     private String typed;  // how much of it Windows has already, null where it is drawn here
+    private int inputGeneration;
     private String sent = "";  // what the keyboard has committed where the caret is
     private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
@@ -387,16 +388,7 @@ final class PanelView extends View {
         panX = Math.max(-overX, Math.min(overX, panX));
         panY = Math.max(-overY, Math.min(overY, panY));
         float left = (getWidth() - w) / 2f + panX, top = (getHeight() - h) / 2f + panY;
-        // Above the soft keyboard, enough of the desktop slides up to keep the caret (or taskbar) in sight.
-        if (covered > 0) {
-            float visibleBottom = getHeight() - covered;
-            if (!caret.isEmpty()) {
-                float below = top + (caret.bottom + 24 * unit) * scale - visibleBottom;
-                if (below > 0) top -= below;
-            } else if (top + h > visibleBottom) {
-                top = Math.max(0, visibleBottom - h);
-            }
-        }
+        // Keep the viewport and touch mapping fixed when the IME overlays the desktop.
         boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f && Math.abs(w / bw - 1f) < 0.005f;
         if (exactOneToOne) {
             float rl = Math.round(left), rt = Math.round(top);
@@ -1833,7 +1825,7 @@ final class PanelView extends View {
         return Math.max(1, getHeight() * percent / 100);
     }
 
-    /** A percentage of the panel in the current orientation. Zero keeps the usual pan to the caret. */
+    /** A percentage of the panel in the current orientation. Zero keeps the viewport fixed. */
     void typingHeight(int percent) {
         typingHeight = Math.max(0, Math.min(100, percent));
         invalidate();
@@ -1934,50 +1926,122 @@ final class PanelView extends View {
 
     @Override
     public InputConnection onCreateInputConnection(EditorInfo out) {
+        final int generation = ++inputGeneration;
         if (!keyboardWanted && !composingKeys) return null;
         out.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         out.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_ACTION_NONE;
-        sent = "";
-        return new BaseInputConnection(this, false) {
+        out.initialSelStart = out.initialSelEnd = sent.length() + composing.length();
+        return new BaseInputConnection(this, true) {
+            private boolean active() {
+                return generation == inputGeneration && link != null;
+            }
+
+            private int batch;
+            private void selectionChanged() {
+                if (batch != 0 || !active()) return;
+                int end = sent.length() + composing.length();
+                getContext().getSystemService(InputMethodManager.class).updateSelection(
+                        PanelView.this, end, end, composing.isEmpty() ? -1 : sent.length(),
+                        composing.isEmpty() ? -1 : end);
+            }
+
+            @Override public boolean beginBatchEdit() { batch++; return true; }
+            @Override public boolean endBatchEdit() {
+                if (batch > 0) batch--;
+                selectionChanged();
+                return batch > 0;
+            }
+
+            // Give the IME a real cursor and composing span. An always-empty editor
+            // causes some keyboards to replay the current word on every update.
+            @Override
+            public android.text.Editable getEditable() {
+                android.text.SpannableStringBuilder buffer = new android.text.SpannableStringBuilder();
+                if (active()) {
+                    buffer.append(composing);
+                    if (buffer.length() > 0) BaseInputConnection.setComposingSpans(buffer);
+                    buffer.insert(0, sent);
+                }
+                android.text.Selection.setSelection(buffer, buffer.length());
+                return buffer;
+            }
+
+            @Override
+            public void closeConnection() {
+                if (active()) {
+                    finishComposingText();
+                    inputGeneration++;
+                }
+                super.closeConnection();
+            }
+
             // What the keyboard composes (pinyin, word suggestions) is drawn at the caret
             // and sent once the keyboard commits it; without a caret it is sent at once.
             @Override
             public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                if (!active()) return false;
                 compose(text.toString());
+                selectionChanged();
                 return true;
             }
 
             @Override
             public boolean finishComposingText() {
+                if (!active()) return false;
                 if (!composing.isEmpty()) composed(composing);
+                selectionChanged();
                 return true;
             }
 
             @Override
             public boolean setComposingRegion(int start, int end) {
-                return again(Math.abs(end - start));
+                if (!active() || Math.min(start, end) < 0
+                        || Math.max(start, end) != sent.length() + composing.length()) return false;
+                int length = Math.abs(end - start);
+                if (length == composing.length()) return true;
+                if (length == 0) return finishComposingText();
+                boolean resumed = again(length);
+                selectionChanged();
+                return resumed;
             }
 
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
+                if (!active()) return false;
                 composed(text.toString());
+                selectionChanged();
                 return true;
             }
 
             @Override
             public boolean deleteSurroundingText(int before, int after) {
                 // The preedit is drawn locally. Surrounding text belongs to Windows.
-                if (before < 0 || after < 0 || link == null) return false;
+                if (!active() || before < 0 || after < 0) return false;
+                boolean replay = typed != null && before > 0;
+                if (replay) retype("");
+                int known = Math.min(before, sent.length());
+                int presses = before - known + sent.codePointCount(sent.length() - known, sent.length());
                 sent = after > 0 ? "" : sent.substring(0, Math.max(0, sent.length() - before));
-                for (int i = 0; i < before; i++) link.press(8);
+                for (int i = 0; i < presses; i++) link.press(8);
+                if (replay) retype(composing);
                 for (int i = 0; i < after; i++) link.press(46);
+                selectionChanged();
                 return true;
             }
 
             @Override
+            public boolean deleteSurroundingTextInCodePoints(int before, int after) {
+                if (before < 0 || after < 0) return false;
+                int points = Math.min(before, sent.codePointCount(0, sent.length()));
+                int units = sent.length() - sent.offsetByCodePoints(sent.length(), -points);
+                return deleteSurroundingText(before - points + units, after);
+            }
+
+            @Override
             public boolean sendKeyEvent(KeyEvent event) {
+                if (!active()) return false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     int c = event.getUnicodeChar();
                     if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) sent = sent.substring(0, Math.max(0, sent.length() - 1));
@@ -1986,6 +2050,7 @@ final class PanelView extends View {
                 }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) PanelView.this.onKeyDown(event.getKeyCode(), event);
                 if (event.getAction() == KeyEvent.ACTION_UP) PanelView.this.onKeyUp(event.getKeyCode(), event);
+                selectionChanged();
                 return true;
             }
         };
