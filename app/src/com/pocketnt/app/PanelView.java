@@ -91,6 +91,10 @@ final class PanelView extends View {
         displayDpi(dpi);
     }
 
+    boolean connected() { return link != null; }
+
+    boolean imeConsumesText() { return (keyboardWanted || composingKeys) && !keysForWindows; }
+
     void displayDpi(int dpi) {
         unit = dpi / 96f;
         invalidate();
@@ -2102,6 +2106,7 @@ final class PanelView extends View {
     }
 
     static boolean handleKeyDown(Link link, Map<Integer, Integer> held, int keyCode, KeyEvent event) {
+        InputLanguage.used(event);
         // Without Num Lock these are arrows and the like: Android sends those when nobody takes the digits.
         if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_DOT && keyCode != KeyEvent.KEYCODE_NUMPAD_DIVIDE
                 && keyCode != KeyEvent.KEYCODE_NUMPAD_MULTIPLY && keyCode != KeyEvent.KEYCODE_NUMPAD_SUBTRACT

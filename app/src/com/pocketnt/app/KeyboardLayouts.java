@@ -20,6 +20,8 @@ final class KeyboardLayouts {
         {"0002040D", "Hebrew Standard (עברית)"},
         {"0003040D", "Hebrew Standard 2018 (עברית)"},
         {"00000401", "العربية"},
+        {"00000429", "فارسی"},
+        {"00050429", "فارسی (استاندارد)"},
         {"00000405", "Čeština"},
         {"00000407", "Deutsch"},
         {"0000040A", "Español"},
@@ -48,7 +50,7 @@ final class KeyboardLayouts {
 
     /** The keyboard of a language, one for each language the phone has. */
     private static final String[][] LANGUAGES = {
-        {"en", "00000409"}, {"he", "0000040D"}, {"iw", "0000040D"}, {"ar", "00000401"},
+        {"en", "00000409"}, {"he", "0000040D"}, {"iw", "0000040D"}, {"ar", "00000401"}, {"fa", "00000429"},
         {"cs", "00000405"}, {"de", "00000407"}, {"es", "0000040A"}, {"fr", "0000040C"},
         {"it", "00000410"}, {"pl", "00000415"}, {"pt", "00000416"}, {"ro", "00010418"},
         {"ru", "00000419"}, {"th", "0000041E"}, {"tr", "0000041F"}, {"uk", "00020422"},
@@ -76,6 +78,32 @@ final class KeyboardLayouts {
         for (String[] layout : LAYOUTS)
             if (layout[0].equals(id)) return layout[1];
         return id;
+    }
+
+    static String language(int klid) {
+        switch (klid & 0x3FF) {
+            case 0x01: return "ar";
+            case 0x04: return "zh";
+            case 0x05: return "cs";
+            case 0x07: return "de";
+            case 0x08: return "el";
+            case 0x09: return "en";
+            case 0x0A: return "es";
+            case 0x0C: return "fr";
+            case 0x0D: return "he";
+            case 0x10: return "it";
+            case 0x11: return "ja";
+            case 0x12: return "ko";
+            case 0x15: return "pl";
+            case 0x16: return "pt";
+            case 0x18: return "ro";
+            case 0x19: return "ru";
+            case 0x1E: return "th";
+            case 0x1F: return "tr";
+            case 0x22: return "uk";
+            case 0x29: return "fa";
+            default: return "";
+        }
     }
 
     static void show(MainActivity a) {

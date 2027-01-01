@@ -69,6 +69,9 @@ final class Link {
 
         default void onWindowMinimized() { }
 
+        /** The foreground thread's keyboard and the default layout, which accepts Android's characters. */
+        default void onInputLanguage(int klid, int defaultKlid) { }
+
         // For the desktop's link only.
 
         /** The keyboard selected by Windows, or the only keyboard available for Ctrl+Shift. */
@@ -336,6 +339,11 @@ final class Link {
         if (line.equals("m")) listener.onWindowMinimized();
         if (line.length() < 2) return;
         switch (line.charAt(0)) {
+            case 'K': {
+                int[] v = numbers(line);
+                if (v.length >= 2) listener.onInputLanguage(v[0], v[1]);
+                break;
+            }
             case 'L': {
                 int[] v = numbers(line);
                 listener.onKeyboardLayout(v[0], v[1] != 0);

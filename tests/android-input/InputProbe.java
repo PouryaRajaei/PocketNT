@@ -28,12 +28,22 @@ public final class InputProbe extends Instrumentation {
         Bundle result = new Bundle();
         String name = "desk-test-" + UUID.randomUUID();
         try (LocalServerSocket server = new LocalServerSocket(name)) {
-            Link link = new Link(name, 0, 800, 600, new Link.Listener() {});
+            java.util.concurrent.CountDownLatch events = new java.util.concurrent.CountDownLatch(2);
+            java.util.List<String> languages = new java.util.concurrent.CopyOnWriteArrayList<>();
+            Link link = new Link(name, 0, 800, 600, new Link.Listener() {
+                public void onInputLanguage(int klid, int defaultKlid) {
+                    languages.add(klid + ":" + defaultKlid);
+                    events.countDown();
+                }
+            });
             try (LocalSocket socket = server.accept()) {
                 socket.setSoTimeout(5000);
+                socket.getOutputStream().write("K 1033 1033\nK 1065 1033\nK 0\n".getBytes("UTF-8"));
+                check(events.await(4, java.util.concurrent.TimeUnit.SECONDS), "input language messages");
+                check(languages.toString().equals("[1033:1033, 1065:1033]"), "input language state " + languages);
                 BufferedReader lines = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
                 runOnMainSync(() -> {
-                    try { exercise(link); } catch (Throwable t) { error = t; }
+                    try { languageChecks(); exercise(link); } catch (Throwable t) { error = t; }
                 });
                 if (error != null) throw error;
                 StringBuilder text = new StringBuilder();
@@ -64,7 +74,7 @@ public final class InputProbe extends Instrumentation {
                 check(leftDrag && rightDrag && right && wheel && buttons == 0,
                         "left drag=" + leftDrag + ", right drag=" + rightDrag + ", right=" + right + ", wheel=" + wheel + ", held=" + buttons);
                 importChecks();
-                result.putString("result", "PASS: import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, immediate hold, both drags, right-click, scroll and release");
+                result.putString("result", "PASS: input language protocol and badge, import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, immediate hold, both drags, right-click, scroll and release");
                 finish(-1, result);
             } finally { link.close(); }
         } catch (Throwable t) {
@@ -129,6 +139,50 @@ public final class InputProbe extends Instrumentation {
             Kernel.deleteTree(source);
             Kernel.deleteTree(stage);
         }
+    }
+
+    private void languageChecks() throws Exception {
+        check(InputLanguage.languageOf("abcdefghijklmnopqrstuvwxyz").equals("en"), "English physical map");
+        check(InputLanguage.languageOf("ضصثقفغعهخحجچشسیبلاتنمکگظطزرذدپو").equals("fa"), "Persian physical map");
+        check(InputLanguage.languageOf("ضصثقفغعهخحجشسيبلاتنمكطزرذد").equals("ar"), "Arabic is distinct from Persian");
+        check(InputLanguage.languageOf("").isEmpty(), "unknown map must not claim English");
+        check(InputLanguage.languageOf("abcéç").isEmpty(), "ambiguous Latin map must not claim English");
+        check(KeyboardLayouts.language(0x00050429).equals("fa"), "standard Persian layout");
+        check(KeyboardLayouts.language(0x00020409).equals("en"), "international English layout");
+        check(KeyboardLayouts.name(0x429).equals("فارسی"), "Persian keyboard name");
+        android.content.Context ctx = getTargetContext();
+        android.widget.FrameLayout root = new android.widget.FrameLayout(ctx);
+        root.setBackgroundColor(0xff208080);
+        InputLanguage badge = new InputLanguage(ctx, Session.get(ctx), () -> true, () -> false);
+        badge.addTo(root);
+        badge.setVisibility(android.view.View.VISIBLE);
+        badge.showLanguage("fa", "فارسی");
+        check(badge.getText().toString().equals("فا") && badge.getContentDescription().toString().contains("فارسی"), "Persian badge");
+        float density = ctx.getResources().getDisplayMetrics().density;
+        for (int[] size : new int[][]{{800, 1200}, {1600, 800}}) {
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(size[0], android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(size[1], android.view.View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, size[0], size[1]);
+            for (int height : new int[]{0, 300, 0}) {
+                badge.onApplyWindowInsets(new android.view.WindowInsets.Builder()
+                        .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, height)).build());
+                float bottom = badge.getY() + badge.getHeight();
+                check(badge.getY() >= 0 && bottom <= size[1] - height - (height > 0 ? 40 : 48) * density,
+                        "language badge covered by keyboard or taskbar");
+                check(badge.getX() >= 0 && badge.getX() + badge.getWidth() <= size[0], "language badge outside viewport");
+            }
+        }
+        badge.showLanguage("en", "English");
+        check(badge.getText().toString().equals("EN") && badge.getTooltipText().toString().contains("English"), "English badge refresh");
+        Bitmap preview = Bitmap.createBitmap(1600, 800, Bitmap.Config.ARGB_8888);
+        for (String language : new String[]{"en", "fa"}) {
+            badge.showLanguage(language, language.equals("fa") ? "فارسی" : "English");
+            root.draw(new android.graphics.Canvas(preview));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(ctx.getFilesDir(), "input-language-" + language + ".png"))) {
+                preview.compress(Bitmap.CompressFormat.PNG, 100, out);
+            }
+        }
+        preview.recycle();
     }
 
     private void exercise(Link link) {
