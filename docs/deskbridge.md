@@ -1,5 +1,16 @@
 # DeskBridge development
 
+## Desktop quick settings
+
+Click the wireless icon by the clock, press **Win+A**, or choose **Quick settings** in the app menu. The panel runs on Android over the desktop.
+
+* **Wi-Fi** shows recent results. Choose **Scan nearby** for a fresh scan. Android requires precise location and Location enabled. On Android 11 and later, approve the proposed network in the system dialog. Android 10 uses a network suggestion. Enterprise networks use advanced settings.
+* **Bluetooth** lists paired devices and scans for nearby classic and BLE devices for up to 15 seconds. Select a discoverable device to pair. Android manages profile connections.
+* **VPN** reports the app’s current default network. On Android 11 and later with IPsec tunnel support, enter the server hostname, IPsec identity, username and password for IKEv2/MSCHAPv2 with a publicly trusted server certificate. Android stores one profile for this app. Connecting may replace another VPN and affect other apps. The status includes other providers and does not verify individual routes.
+* Brightness applies to app windows. The volume slider changes Android media volume.
+
+The PowerShell build recompiles the ARM64 shell. Set `DESKBRIDGE_ZIG` to the path of a compatible Zig executable if needed. Run the separate probe with `adb shell am instrument -w -e quick yes com.pouryarajaei.deskbridge.probe/com.pocketnt.app.InputProbe` to check navigation without changing connections.
+
 Clone the fork, add the upstream remote once, and use develop for integration.
 
 ```sh

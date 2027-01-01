@@ -16,7 +16,20 @@ import java.util.UUID;
 
 /** Run in the separate probe APK. Exercise real Android IME calls and the host wire protocol. */
 public final class InputProbe extends Instrumentation {
-    @Override public void onCreate(Bundle args) { start(); }
+    private boolean quick;
+    @Override public void onCreate(Bundle args) { quick = args != null && "yes".equals(args.getString("quick")); start(); }
+
+    private static android.view.View find(android.app.Activity panel, int id) {
+        java.util.ArrayList<android.view.View> matches = new java.util.ArrayList<>();
+        panel.getWindow().getDecorView().findViewsWithText(matches, panel.getString(id), android.view.View.FIND_VIEWS_WITH_TEXT);
+        for (android.view.View v : matches) if (v instanceof android.widget.Button
+                && ((android.widget.Button)v).getText().toString().startsWith(panel.getString(id))) return v;
+        return null;
+    }
+    private static void press(android.app.Activity panel, int id) {
+        android.view.View v = find(panel, id);
+        check(v != null && v.performClick(), panel.getString(id));
+    }
 
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
@@ -26,6 +39,35 @@ public final class InputProbe extends Instrumentation {
 
     @Override public void onStart() {
         Bundle result = new Bundle();
+        if (quick) {
+            try {
+                android.content.Context ctx = getTargetContext();
+                android.app.Activity panel = startActivitySync(new android.content.Intent(ctx, QuickSettingsActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                try {
+                    runOnMainSync(() -> {
+                        try {
+                            for (int id : new int[]{R.string.qs_wifi, R.string.qs_bluetooth, R.string.qs_vpn}) {
+                                press(panel, id);
+                                if (id == R.string.qs_vpn && android.os.Build.VERSION.SDK_INT >= 30
+                                        && ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_IPSEC_TUNNELS))
+                                    check(find(panel, R.string.qs_add_vpn) != null, "IKEv2 setup missing");
+                                press(panel, R.string.qs_back);
+                            }
+                            check(WirelessNetworks.security("[RSN-EAP-CCMP][ESS]") == WirelessNetworks.Security.UNSUPPORTED, "enterprise");
+                            check(WirelessNetworks.security("[RSN-SAE-CCMP][ESS]") == WirelessNetworks.Security.WPA3, "SAE");
+                        } catch (Throwable t) { error = t; }
+                    });
+                    if (error != null) throw error;
+                } finally { runOnMainSync(panel::finish); }
+                result.putString("result", "PASS: Wi-Fi, Bluetooth, VPN, back navigation and security types");
+                finish(-1, result);
+            } catch (Throwable t) {
+                result.putString("error", android.util.Log.getStackTraceString(t));
+                finish(0, result);
+            }
+            return;
+        }
         String name = "desk-test-" + UUID.randomUUID();
         try (LocalServerSocket server = new LocalServerSocket(name)) {
             java.util.concurrent.CountDownLatch events = new java.util.concurrent.CountDownLatch(2);

@@ -41,7 +41,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, Battery, Clock, Desktop };
+enum class Part { None, Start, Tasks, Menu, Window, Overflow, Tray, QuickSettings, Battery, Clock, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -86,7 +86,8 @@ static RECT rect_of(Place p) {
     const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon;
     all.right -= g_edge;
     const int arrow = tray::count() > tray::on_bar() ? icon : 0;
-    int right = all.right - end - clock - battery - tray - arrow - px(4), first = g_edge;
+    const int quick = px(38);
+    int right = all.right - end - clock - battery - quick - tray - arrow - px(4), first = g_edge;
     const int n = static_cast<int>(g_buttons.size()), room = right - first - 3 * button - px(4), each = std::min(px(172), n ? room / n : room);
     if (g_middle) {
         const int wide = 3 * button + (n ? px(4) + n * each : 0);
@@ -99,9 +100,10 @@ static RECT rect_of(Place p) {
         case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
         case Part::Clock: return {all.right - end - clock, 0, all.right - end, all.bottom};
         case Part::Battery: return {all.right - end - clock - battery, 0, all.right - end - clock, all.bottom};
-        case Part::Overflow: return {all.right - end - clock - battery - tray - arrow, 0, all.right - end - clock - battery - tray, all.bottom};
+        case Part::QuickSettings: return {all.right - end - clock - battery - quick, 0, all.right - end - clock - battery, all.bottom};
+        case Part::Overflow: return {all.right - end - clock - battery - quick - tray - arrow, 0, all.right - end - clock - battery - quick - tray, all.bottom};
         case Part::Tray: {
-            int x = all.right - end - clock - battery - tray + p.index * icon;
+            int x = all.right - end - clock - battery - quick - tray + p.index * icon;
             return {x, 0, x + icon, all.bottom};
         }
         case Part::Window: {
@@ -118,7 +120,7 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Battery, Part::Overflow})
+    for (Part p : {Part::Start, Part::Tasks, Part::Menu, Part::Desktop, Part::Clock, Part::Battery, Part::QuickSettings, Part::Overflow})
         if (in({p})) return {p};
     for (int i = 0; i < tray::on_bar(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
@@ -306,6 +308,7 @@ static void draw(HDC to) {
         }
     c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 16);
     c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
+    c.symbol(0xE701, rect_of({Part::QuickSettings}), ui::kText, 16);
 
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
         const Button &b = g_buttons[i];
@@ -363,6 +366,7 @@ static void show_tip_here() {
         case Part::Start: lstrcpynW(text, ui::word(ui::Word::Start), 128); break;
         case Part::Tasks: lstrcpynW(text, ui::word(ui::Word::TaskView), 128); break;
         case Part::Menu: lstrcpynW(text, ui::word(ui::Word::AppMenu), 128); break;
+        case Part::QuickSettings: lstrcpynW(text, text_of(Text::QuickSettings), 128); break;
         case Part::Desktop: lstrcpynW(text, ui::word(ui::Word::ShowDesktop), 128); break;
         case Part::Window: title_of(g_buttons[g_hover.index].window, text); break;
         case Part::Overflow: lstrcpynW(text, ui::word(ui::Word::HiddenIcons), 128); break;
@@ -466,12 +470,13 @@ static void snap(int key) {
 static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
 
 static void menu(POINT at) {
-    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kOff, kRestart };
+    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kOff, kRestart, kQuick };
     HMENU m = ui::popup_menu();
     AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
     AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
     AppendMenuW(m, MF_STRING, kRun, ui::word(ui::Word::Run));
     AppendMenuW(m, MF_STRING, kDesktop, ui::word(ui::Word::ShowDesktop));
+    AppendMenuW(m, MF_STRING, kQuick, text_of(Text::QuickSettings));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | (g_middle ? MF_CHECKED : 0), kMiddle, text_of(Text::Middle));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -485,6 +490,7 @@ static void menu(POINT at) {
         case kTasks: ui::open(L"taskmgr.exe"); break;
         case kRun: ui::run_dialog(g_window); break;
         case kDesktop: show_desktop(); break;
+        case kQuick: ui::to_android(L"quicksettings", L""); break;
         case kMiddle: {
             const DWORD v = !g_middle;
             RegSetKeyValueW(HKEY_CURRENT_USER, kAdvanced, kAlign, REG_DWORD, &v, sizeof v);
@@ -502,7 +508,7 @@ struct Key { UINT modifiers, vk; };
 static const Key kKeys[] = {
     {MOD_ALT, VK_TAB}, {MOD_ALT | MOD_SHIFT, VK_TAB}, {MOD_WIN, VK_TAB}, {MOD_WIN, 'E'}, {MOD_WIN, 'R'}, {MOD_WIN, 'D'},
     {MOD_WIN, 'M'}, {MOD_WIN, 'S'}, {MOD_WIN, 'N'}, {MOD_WIN, VK_LEFT}, {MOD_WIN, VK_RIGHT}, {MOD_WIN, VK_UP},
-    {MOD_WIN, VK_DOWN}, {MOD_CONTROL | MOD_SHIFT, VK_ESCAPE},
+    {MOD_WIN, VK_DOWN}, {MOD_CONTROL | MOD_SHIFT, VK_ESCAPE}, {MOD_WIN, 'A'},
 };
 
 static void key(const Key &k) {
@@ -514,6 +520,7 @@ static void key(const Key &k) {
         case 'M': show_desktop(); break;
         case 'S': start::toggle(); break;
         case 'N': tray::toggle_list(); break;
+        case 'A': ui::to_android(L"quicksettings", L""); break;
         case VK_ESCAPE: ui::open(L"taskmgr.exe"); break;
         default: snap(k.vk);
     }
@@ -524,8 +531,9 @@ static void click(Place p, POINT at) {
         case Part::Start: start::toggle(); break;
         case Part::Tasks: switcher::toggle(); break;
         case Part::Menu: ui::to_android(L"menu", L""); break;
+        case Part::QuickSettings: ui::to_android(L"quicksettings", L""); break;
         case Part::Desktop: show_desktop(); break;
-        case Part::Battery: ShellExecuteW(nullptr, nullptr, L"control.exe", L"powercfg.cpl", nullptr, SW_SHOWNORMAL); break;
+        case Part::Battery: ui::to_android(L"quicksettings", L""); break;
         case Part::Clock: tray::toggle_list(); break;
         case Part::Overflow: {
             const RECT r = rect_of(p);

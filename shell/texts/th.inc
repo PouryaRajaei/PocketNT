@@ -21,3 +21,4 @@ TEXT_(NoDisc, u"ไฟล์นี้ไม่ใช่อิมเมจดิ�
 TEXT_(DiscFull, u"พื้นที่ว่างไม่พอสำหรับรายการไฟล์ในดิสก์นี้")
 TEXT_(Recent, u"เพิ่มล่าสุด")
 TEXT_(Middle, u"ไอคอนอยู่ตรงกลาง")
+TEXT_(QuickSettings, u"การตั้งค่าด่วน (Win+A)")

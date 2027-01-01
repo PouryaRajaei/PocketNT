@@ -34,6 +34,11 @@ try {
     & "$jdk/jar.exe" cf code.jar -C classes .
     & "$bt/d8.bat" --release --min-api 26 --lib $android --output dex code.jar
     & "$jdk/jar.exe" xf $base lib assets
+    & "$root/scripts/desktop-shell.ps1"
+    Copy-Item "$out/pntshell.exe" assets/pntshell.exe -Force
+    $ndk = if ($env:ANDROID_NDK_HOME) { $env:ANDROID_NDK_HOME } else { "$sdk/ndk/27.2.12479018" }
+    & "$root/scripts/desktop-kernel.ps1" -Ndk $ndk
+    Copy-Item "$out/kernel/pocketnt" lib/arm64-v8a/libpocketnt.so -Force
     & "$jdk/jar.exe" uf dev.apk -C dex classes.dex lib assets
     & "$bt/zipalign.exe" -f -p 4 dev.apk aligned.apk
     & "$bt/apksigner.bat" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$out/$name.apk" aligned.apk

@@ -103,6 +103,17 @@ final class Session implements Link.Listener {
         return external;
     }
 
+    void quickSettings() {
+        Context from = front != null ? front : desktop != null ? desktop : app;
+        QuickSettingsActivity.show(from, external.settingsDisplay());
+    }
+
+    void brightnessChanged(float value) {
+        if (desktop != null) QuickSettingsActivity.applyBrightness(desktop.getWindow(), value);
+        for (ProgramActivity p : programs) QuickSettingsActivity.applyBrightness(p.getWindow(), value);
+        external.brightnessChanged(value);
+    }
+
     boolean running() {
         return link != null && kernel.running();
     }
@@ -616,6 +627,10 @@ final class Session implements Link.Listener {
         main.post(() -> {
             if (verb.equals("menu")) {
                 if (front != null) front.menuAsked();
+                return;
+            }
+            if (verb.equals("quicksettings")) {
+                quickSettings();
                 return;
             }
             if (verb.equals("taskbar")) {
