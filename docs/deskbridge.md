@@ -49,6 +49,14 @@ The probe runs on a physical Android 11+ device with a synthetic frame, IME inse
 
 Connect an independent display, switch Windows to the external display, then open the second menu page and select **Use phone while Windows stays on monitor**. Click inside the monitor window to focus it. The session service holds a partial wake lock while projecting. Input is delivered by Android to focused windows. When Android routes keys to the phone, refocus the monitor before typing. Test with the phone display off and check the monitor remains active. A lock screen or a disconnected display can interrupt projection. Return to the phone from the session notification.
 
+## Transfer Windows snapshots
+
+Save your work, then open **Windows snapshots → Save snapshot** in the desktop menu. Pick a location outside C that supports large files. Confirm to close Windows. After saving, tap **Share file** or transfer the .pntsnapshot file later using Android Files.
+
+On a device with this feature, open **Windows snapshots → Restore snapshot** from setup or the desktop menu. Choose a trusted file. Restore needs space for a second, uncompressed drive and replaces the whole existing C drive after checking the contents. Save a separate snapshot first if you need to return to the previous drive.
+
+The archive is unencrypted and includes installed software, the registry, profiles, documents and potentially signed-in accounts. The checksum detects damage but cannot identify the sender. Shared phone storage, external drives, Android preferences, running programs and unsaved edits are excluded. Windows starts a new session. Links outside C cannot be exported.
+
 ## Import a PocketNT drive
 
 On first launch, choose **Import from PocketNT**. Shut down the guest in PocketNT before copying. After the license screen, use the Android folder picker to choose **PocketNT** with the summary **C:\**. Select the root that contains Windows, Users and Program Files. Tap **Use this folder**, then **Allow**. Leave the source Windows session off until the copy finishes. Android can keep the import running while you use other apps.

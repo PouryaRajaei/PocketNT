@@ -192,6 +192,10 @@ public final class MainActivity extends PanelActivity {
 
     // ---- Setup ----
 
+    void snapshots() {
+        startActivityForResult(new Intent(this, SnapshotActivity.class), SnapshotActivity.REQUEST);
+    }
+
     /** `again` replaces the Windows there is, and can still go back to it. */
     private void showSetup(boolean reimport, boolean again) {
         setup = new Setup(this, session.kernel, () -> {
@@ -212,6 +216,11 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SnapshotActivity.REQUEST && !SnapshotActivity.busy() && session.kernel.installed() && !session.running()) {
+            setup = null;
+            showDesktop();
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == Setup.PICK && setup != null) setup.picked(data.getData());
         else if (request == Setup.PICK_POCKET && setup != null) setup.pocketPicked(data.getData());
@@ -306,6 +315,7 @@ public final class MainActivity extends PanelActivity {
         usbLine = barButton(R.string.bar_usb_optical, R.drawable.ic_menu_features, this::connectUsbOptical);
         addCaptureButton();
         if (Language.canChoose()) barButton(R.string.language_app, R.drawable.ic_menu_language, () -> Language.choose(this));
+        barButton(R.string.snapshot_title, R.drawable.ic_menu_storage, this::snapshots);
         barButton(R.string.bar_clean, R.drawable.ic_menu_clean, () -> Cleanup.show(this));
         barButton(R.string.bar_log, R.drawable.ic_menu_log, this::showLog);
         barButton(R.string.bar_again, R.drawable.ic_menu_again, () -> showSetup(false, true));

@@ -409,4 +409,21 @@
     <string name="import_scan">Check drive and registry</string>
     <string name="import_copy">Copy and verify files</string>
     <string name="import_done">Verified %1$d files. Check your programs and settings before removing the original installation.</string>
+    <string name="snapshot_title">Windows snapshots</string>
+    <string name="snapshot_about">Save drive C, including Windows, programs, settings and personal files, in one .pntsnapshot file. Open it here on another device. Shared drives and unsaved work are excluded.</string>
+    <string name="snapshot_export">Save snapshot</string>
+    <string name="snapshot_import">Restore snapshot</string>
+    <string name="snapshot_share">Share file</string>
+    <string name="snapshot_busy">A snapshot is already in progress.</string>
+    <string name="snapshot_outside">Save the snapshot outside drive C.</string>
+    <string name="snapshot_restore_about">Only restore a file you trust. Its programs can run when Windows starts. This closes Windows and replaces all of drive C after verification. Save your work and back up any files you want to keep.</string>
+    <string name="snapshot_save_about">Save your work first. Windows will close. The file is unencrypted and can contain private documents, passwords and signed-in accounts. Share only with someone you trust.</string>
+    <string name="snapshot_scan">Checking Windows files…</string>
+    <string name="snapshot_stopping">Closing Windows…</string>
+    <string name="snapshot_applying">Activating the verified drive…</string>
+    <string name="snapshot_cancelled">Snapshot cancelled.</string>
+    <string name="snapshot_cancelling">Cancelling…</string>
+    <string name="snapshot_failed">Snapshot failed. %1$s</string>
+    <string name="snapshot_restored">Snapshot restored. Windows is ready to start.</string>
+    <string name="snapshot_saved">Snapshot saved. Choose Restore snapshot on the other device to use this file.</string>
 </resources>
