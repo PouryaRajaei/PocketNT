@@ -61,6 +61,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private TextView handle;
     private KeyRow keys;
     private SoftKeys soft;
+    private InputLanguage inputLanguage;
     private LinearLayout externalBar;
     private final java.util.List<TextView> externalChips = new java.util.ArrayList<>();
     private LinearLayout externalTop;
@@ -746,6 +747,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         keys = new KeyRow(this, panel);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM);
         frame.addView(keys, kp);
+
+        inputLanguage = new InputLanguage(this, session, () -> panel != null && panel.connected(),
+                () -> panel != null && panel.imeConsumesText());
+        inputLanguage.addTo(frame);
 
         addKeyboardButton(frame);
 

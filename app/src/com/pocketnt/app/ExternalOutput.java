@@ -31,6 +31,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -551,7 +552,10 @@ final class ExternalOutput {
                 }
             }
             displayView = new ExternalDisplayView(getContext());
-            setContentView(displayView, new ViewGroup.LayoutParams(
+            FrameLayout frame = new FrameLayout(getContext());
+            frame.addView(displayView, new FrameLayout.LayoutParams(-1, -1));
+            new InputLanguage(getContext(), session, session::running, () -> false).addTo(frame);
+            setContentView(frame, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (w != null) {
                 w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);

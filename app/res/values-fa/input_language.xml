@@ -1,0 +1,4 @@
+<resources>
+    <string name="input_language">زبان فعال ورودی: %1$s</string>
+    <string name="input_language_unknown">زبان کیبورد نامشخص است</string>
+</resources>

@@ -138,6 +138,7 @@ final class Session implements Link.Listener {
         }, 500));
         menuButton = 0;
         pointerHeld = false;
+        inputLayout = defaultInputLayout = 0;
         started[0] = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
         ++clipVersion;
         picture = null;
@@ -541,6 +542,17 @@ final class Session implements Link.Listener {
 
     private boolean needed;  // by a program
     private Toast keyboardNotice;
+
+    private volatile int inputLayout, defaultInputLayout;
+
+    int inputLayout() { return link != null ? inputLayout : 0; }
+    int defaultInputLayout() { return defaultInputLayout; }
+
+    @Override
+    public void onInputLanguage(int klid, int defaultKlid) {
+        inputLayout = klid;
+        defaultInputLayout = defaultKlid;
+    }
 
     @Override
     public void onKeyboardLayout(int klid, boolean only) {

@@ -1,0 +1,4 @@
+<resources>
+    <string name="input_language">Active input language: %1$s</string>
+    <string name="input_language_unknown">Unknown keyboard language</string>
+</resources>

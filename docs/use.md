@@ -78,7 +78,11 @@ In editors that support paragraph direction, **Ctrl+Right Shift** sets the parag
 **Ctrl+Left Shift** left-to-right (LTR): the chord still reaches the program, and the keyboard switches too.
 **Ctrl+Shift** switching can be turned off with *Ctrl+Shift switches keyboards* in the same menu; with it off,
 Ctrl+Right Shift / Ctrl+Left Shift only reach the program, so they set the paragraph direction and the keyboard
-stays as it is. PocketNT shows the keyboard name after each switch.
+stays as it is. PocketNT shows the keyboard name after each switch. While a physical keyboard is connected,
+a badge near the bottom-right of the screen keeps the active language visible (for example **EN** or **فا**),
+even with the on-screen keyboard closed. It follows the foreground Windows layout; on the default layout it
+reads Android's active physical character map, or the input method while that is composing. An unrecognized
+map is shown as **?**. Persian and Standard Persian are available under **Additional Windows keyboards**.
 
 *Capture mouse* in the menu gives a mouse or trackpad to Windows alone. Android then keeps no gestures and no edges of the screen for
 itself, and the pointer is the one of the virtual mouse. Touch the screen or the menu button of the taskbar to open the menu, and choose it again to go back. Games that keep
