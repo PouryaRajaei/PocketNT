@@ -184,6 +184,14 @@ final class ExternalOutput {
         return activeDisplayName;
     }
 
+    int settingsDisplay() {
+        return presentation != null ? activeDisplayId : Display.DEFAULT_DISPLAY;
+    }
+
+    void brightnessChanged(float value) {
+        if (presentation != null) QuickSettingsActivity.applyBrightness(presentation.getWindow(), value);
+    }
+
     int targetWidth() {
         return targetWidth;
     }
@@ -544,6 +552,7 @@ final class ExternalOutput {
                 w.requestFeature(Window.FEATURE_NO_TITLE);
                 w.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
                 w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                QuickSettingsActivity.applyBrightness(w, QuickSettingsActivity.brightness(app));
                 Older.wholeScreen(w);
                 if (Build.VERSION.SDK_INT >= 37) {
                     WindowManager.LayoutParams at = w.getAttributes();

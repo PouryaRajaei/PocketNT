@@ -10,6 +10,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- For the download of Windows: whether it costs money, and going on with the screen off. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Requested only from Quick settings. Wi-Fi scan results require precise location even on Android 13+. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Asked for when a Windows program records for the first time. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -139,5 +150,10 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <activity android:name=".QuickSettingsActivity" android:exported="false"
+            android:enabled="@bool/fits" android:theme="@style/QuickSettings"
+            android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|locale|layoutDirection"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
     </application>
 </manifest>

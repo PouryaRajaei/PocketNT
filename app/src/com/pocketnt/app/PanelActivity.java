@@ -172,6 +172,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         more.addView(back);
         more.addView(rule());
         fillBar();
+        barTile(R.string.qs_title, R.drawable.ic_qs_wifi, 0xFF0067C0, () -> session.quickSettings());
         barTile(R.string.sleep_label, R.drawable.ic_menu_sleep, 0xFF4656A1, () -> session.sleep.show(this));
         front.addView(rule());
         front.addView(line(R.string.more, R.drawable.ic_menu_more, () -> showMore(true)));
@@ -214,6 +215,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     @Override
     protected void onStart() {
         super.onStart();
+        QuickSettingsActivity.applyBrightness(getWindow(), QuickSettingsActivity.brightness(this));
         getSystemService(InputManager.class).registerInputDeviceListener(devices, null);
         matchCapture();
         shown = true;

@@ -21,3 +21,4 @@ TEXT_(NoDisc, u"هذا الملف ليس صورة قرص يمكن قراءتها
 TEXT_(DiscFull, u"لا توجد مساحة كافية لقائمة ملفات هذا القرص.")
 TEXT_(Recent, u"أُضيف مؤخرًا")
 TEXT_(Middle, u"الأيقونات في الوسط")
+TEXT_(QuickSettings, u"الإعدادات السريعة (Win+A)")
