@@ -2,6 +2,7 @@
 // clock. It also has the shell's keys.
 #include "taskbar.hpp"
 #include "quick.hpp"
+#include "controls.hpp"
 #include "files.hpp"
 #include "programs.hpp"
 #include "start.hpp"
@@ -82,49 +83,11 @@ static bool look_at_battery() {
     return true;
 }
 
-// HKL belongs to the foreground thread, including when it uses its default layout.
-static HKL active_layout() {
-    HWND w = GetForegroundWindow();
-    return GetKeyboardLayout(w ? GetWindowThreadProcessId(w, nullptr) : 0);
-}
-
-static std::wstring language_label(HKL layout) {
-    LANGID lang = LOWORD(reinterpret_cast<ULONG_PTR>(layout));
-    if (PRIMARYLANGID(lang) == LANG_ENGLISH) return L"ENG";
-    if (PRIMARYLANGID(lang) == 0x29) return L"فا";
-    if (PRIMARYLANGID(lang) == LANG_ARABIC) return L"ع";
-    wchar_t label[16]{};
-    if (!GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SISO639LANGNAME, label, ARRAYSIZE(label))) return L"";
-    CharUpperBuffW(label, lstrlenW(label));
-    return label;
-}
-
 static HKL g_layout;
-
-static void choose_layout() {
-    HWND target = GetForegroundWindow();
-    HKL layouts[64];
-    int count = GetKeyboardLayoutList(ARRAYSIZE(layouts), layouts);
-    if (!target || count <= 0) return;
-    HMENU menu = ui::popup_menu();
-    for (int i = 0; i < count; ++i) {
-        wchar_t name[128]{};
-        LANGID lang = LOWORD(reinterpret_cast<ULONG_PTR>(layouts[i]));
-        GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_SLOCALIZEDDISPLAYNAME, name, ARRAYSIZE(name));
-        AppendMenuW(menu, MF_STRING | (layouts[i] == g_layout ? MF_CHECKED : 0), i + 1,
-                    name[0] ? name : language_label(layouts[i]).c_str());
-    }
-    POINT at;
-    GetCursorPos(&at);
-    int choice = TrackPopupMenu(menu, Canvas::menu(TPM_RETURNCMD | TPM_BOTTOMALIGN), at.x, at.y, 0, g_window, nullptr);
-    DestroyMenu(menu);
-    if (choice > 0 && choice <= count)
-        PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(layouts[choice - 1]));
-}
 
 static RECT rect_of(Place p) {
     RECT all = bar();
-    const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = g_battery < 0 ? 0 : icon;
+    const int button = px(46), end = px(10), clock = px(88), icon = px(30), tray = tray::on_bar() * icon, battery = px(38);
     all.right -= g_edge;
     const int arrow = tray::count() > tray::on_bar() ? icon : 0;
     const int quick = px(52), language = px(42);
@@ -350,7 +313,7 @@ static void draw(HDC to) {
         }
     c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 16);
     c.symbol(0xE700, rect_of({Part::Menu}), ui::kText, 16);
-    c.text(language_label(g_layout).c_str(), rect_of({Part::Language}), ui::kText, ui::font(12), DT_CENTER);
+    c.text(controls::language_label(g_layout).c_str(), rect_of({Part::Language}), ui::kText, ui::font(12), DT_CENTER);
     RECT wireless = rect_of({Part::QuickSettings}), sound = wireless;
     wireless.right = sound.left = (wireless.left + wireless.right) / 2;
     c.symbol(0xE701, wireless, ui::kText, 16);
@@ -388,6 +351,7 @@ static void draw(HDC to) {
         c.symbol(tenth >= 10 ? full : tenth == 9 ? nine : static_cast<wchar_t>(empty + tenth), rect_of({Part::Battery}), ui::kText, 16);
     }
 
+    if (g_battery < 0) c.symbol(0xE7E8, rect_of({Part::Battery}), ui::kText, 16);
     wchar_t time[40], date[40];
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
     GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
@@ -417,7 +381,11 @@ static void show_tip_here() {
         case Part::Window: title_of(g_buttons[g_hover.index].window, text); break;
         case Part::Overflow: lstrcpynW(text, ui::word(ui::Word::HiddenIcons), 128); break;
         case Part::Tray: lstrcpynW(text, tray::tip(g_hover.index), 128); break;
-        case Part::Battery: wsprintfW(text, L"%d%%", g_battery); break;
+        case Part::Language: lstrcpynW(text, L"Keyboard layout (Alt+Shift)", 128); break;
+        case Part::Battery:
+            if (g_battery >= 0) wsprintfW(text, L"Power Options · %d%%", g_battery);
+            else lstrcpynW(text, L"Power Options", 128);
+            break;
         case Part::Clock: GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, nullptr, nullptr, text, 128, nullptr); break;
         default: break;
     }
@@ -573,14 +541,21 @@ static void key(const Key &k) {
 }
 
 static void click(Place p, POINT at) {
+    if (p.part != Part::Language && p.part != Part::Battery) controls::hide();
     switch (p.part) {
         case Part::Start: start::toggle(); break;
         case Part::Tasks: switcher::toggle(); break;
         case Part::Menu: ui::to_android(L"menu", L""); break;
-        case Part::Language: choose_layout(); break;
+        case Part::Language:
+        case Part::Battery: {
+            HWND target = GetForegroundWindow();
+            if (!target || target == g_window || (GetWindowThreadProcessId(target, nullptr) == GetCurrentThreadId() && target != g_desktop))
+                target = IsWindow(g_active) ? g_active : g_desktop;
+            controls::toggle(p.part == Part::Battery, target);
+            break;
+        }
         case Part::QuickSettings: quick::toggle(); break;
         case Part::Desktop: show_desktop(); break;
-        case Part::Battery: quick::toggle(); break;
         case Part::Clock: tray::toggle_list(); break;
         case Part::Overflow: {
             const RECT r = rect_of(p);
@@ -679,7 +654,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_TIMER:
             if (wp == 2) {
-                HKL now = active_layout();
+                HKL now = controls::active_layout();
                 if (now != g_layout) { g_layout = now; changed(); }
                 return 0;
             }
@@ -689,6 +664,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             files::look_at_drives();
             return 0;
         case WM_DISPLAYCHANGE: {
+            controls::hide();
             quick::hide();
             const int before = px(96);
             ui::refresh_dpi();
@@ -802,13 +778,14 @@ static DWORD WINAPI run(void *) {
         place();
         tray::init();
         switcher::init();
+        controls::init();
         quick::init();
         start::init();
         g_shell_hook = RegisterWindowMessageW(L"SHELLHOOK");
         RegisterShellHookWindow(g_window);
         for (int i = 0; i < static_cast<int>(ARRAYSIZE(kKeys)); i++)
             RegisterHotKey(g_window, i, kKeys[i].modifiers | (kKeys[i].vk == VK_TAB ? 0 : MOD_NOREPEAT), kKeys[i].vk);
-        g_layout = active_layout();
+        g_layout = controls::active_layout();
         SetTimer(g_window, 2, 250, nullptr);
         SetTimer(g_window, kClock, 1000, nullptr);
         // Programs that run already put their icons here now.

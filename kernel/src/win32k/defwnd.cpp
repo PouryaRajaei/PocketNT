@@ -372,7 +372,8 @@ u64 def_window_proc(Call& c, Window* w, u32 msg, u64 wp, u64 lp, bool ansi) {
         const u32 next = klid_from_hkl(lp);
         if (!next) return 0;
         Queue& q = queue_of(w->tid);
-        if (next == thread_layout(w->tid)) return 0;
+        // Explicitly choosing the default keyboard must also override the Android character map.
+        if (next == q.layout) return 0;
         q.layout = next;
         q.accent = 0;
         Window* top = w->top();

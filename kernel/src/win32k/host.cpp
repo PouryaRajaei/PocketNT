@@ -10,7 +10,7 @@
 //                     c <x> <y> <buttons>                    the pointer, where it is now
 //                     k <left> <top> <right> <bottom>        where a mouse can go: a program may keep it in
 //                     L <klid> <only>                        keyboard after a switch, or the only one for Ctrl+Shift
-//                     K <klid> <default klid>                current foreground keyboard, also on connection
+//                     K <klid> <Android layout or 0>         current keyboard; 0 when Windows maps the keys
 //                     n <count>                              visible top-level windows
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
@@ -174,6 +174,7 @@ struct Client {
     Rect clip;             // where the mouse can go, as last told
     bool mouse_held = false;  // whether a game holds it, as last told
     u32 keyboard = 0;      // foreground layout last sent to this display
+    u32 android_keyboard = 0;
     Rect unseen;           // of a view: what changed since it was drawn
     u64 told_at = 0;
     bool late = false;     // it took too long to copy, and is not waited for until it has caught up
@@ -1267,10 +1268,13 @@ bool show_direct(std::vector<std::shared_ptr<Client>>& all, u32& last) {
             for (auto& c : all) {
                 if (!c->known) continue;
                 if (ready()) {
-                    const u32 keyboard = thread_layout(foreground_thread());
-                    if (keyboard != c->keyboard) {
+                    Queue* active = find_queue(foreground_thread());
+                    const u32 android_keyboard = active && active->layout ? 0 : layout_default();
+                    const u32 keyboard = android_keyboard ? android_keyboard : thread_layout(foreground_thread());
+                    if (keyboard != c->keyboard || android_keyboard != c->android_keyboard) {
                         c->keyboard = keyboard;
-                        own[c.get()].push_back(numbers('K', {static_cast<i32>(keyboard), static_cast<i32>(layout_default())}));
+                        c->android_keyboard = android_keyboard;
+                        own[c.get()].push_back(numbers('K', {static_cast<i32>(keyboard), static_cast<i32>(android_keyboard)}));
                     }
                 }
                 Rect part;

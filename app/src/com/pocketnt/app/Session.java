@@ -640,6 +640,15 @@ final class Session implements Link.Listener {
                 if (front != null) front.menuAsked();
                 return;
             }
+            if (verb.equals("desktopoptions")) {
+                if (!running()) return;
+                if (what.equals("sleep")) sleep.request();
+                else if (desktop != null && desktop.isShown() && !desktop.isFinishing()) {
+                    if (what.equals("keyboards")) KeyboardLayouts.show(desktop);
+                    else if (what.equals("sleep-options")) sleep.show(desktop);
+                } else Toast.makeText(app, R.string.open_desktop_options, Toast.LENGTH_LONG).show();
+                return;
+            }
             if (verb.equals("quicksettings")) {
                 quick.command(what);
                 return;
