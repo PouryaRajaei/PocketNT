@@ -1,3 +1,11 @@
+# PocketNT branch policy
+
+For PocketNT only, the owner authorizes branch creation and switching. This replaces the workspace rule against creating branches for this repository.
+- origin is PouryaRajaei/PocketNT. upstream is everettjf/PocketNT. Never push to upstream.
+- Keep main identical to upstream/main by fast-forward only. Merge main into develop for upstream updates and test before publishing.
+- Integrate personal work on develop. Create feature/<topic> from develop and merge reviewed work back with --no-ff. Use feature/android-desktop-input to integrate related input features.
+- Push requested changes to the matching origin branches. Never force-push shared history. Tag tested personal releases v<version>-pourya.<revision> only when requested.
+
 # Rules for coding agents
 
 - **Never use the Android emulator.** Test on a real phone, connected with `adb`. Do not install system images or make virtual devices, not even
