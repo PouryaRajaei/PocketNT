@@ -26,6 +26,7 @@
 #include "linux.hpp"
 #include "oldcpu.hpp"
 #include "vm.hpp"
+#include "hostpage.hpp"
 #include "thread.hpp"
 
 namespace pn {
@@ -479,7 +480,7 @@ static bool lay_out(const Section& sec, u8* image, std::vector<u32>& pieces) {
     if (no_atomics() && img.wide) {
         const auto code = arm64_code(image, img);
         pieces = replace_atomics(image, img.size_of_image, code.functions, code.starts,
-                                 static_cast<u32>(align_up(img.size_of_image, kPage)));
+                                 static_cast<u32>(host_end(img.size_of_image)));
     }
 #endif
     return true;
@@ -494,8 +495,9 @@ static void settle(u8* image, const ImageInfo& img, u64 base) {
 // The pieces are in memory behind the image that is at `at`.
 static void pieces_ready(u64 at, const ImageInfo& img, u64 bytes) {
     if (!bytes) return;
-    const u64 start = at + align_up(img.size_of_image, kPage);
-    mprotect(gp<void>(start), bytes, PROT_READ | PROT_EXEC);
+    const u64 start = at + host_end(img.size_of_image);
+    bytes -= start - (at + align_up(img.size_of_image, kPage));
+    if (mprotect(gp<void>(start), bytes, PROT_READ | PROT_EXEC)) fatal("cannot protect instruction pieces: %s", strerror(errno));
     pieces_mapped(start, bytes);
 }
 
@@ -755,6 +757,7 @@ void tidy_shared_images() {
 }  // namespace
 
 void images_init(const std::string& root, bool tidy) {
+    if (host_page() != kPage && no_atomics()) return; // the cache uses 4 KiB code offsets
     if (const char* e = std::getenv("POCKETNT_SHARED_IMAGES"); e && *e == '0') return;
     g_images = root + (old_cpu() ? ".images-old-cpu" : ".images");
     if (mkdir(g_images.c_str(), 0700) != 0 && errno != EEXIST) return g_images.clear();
@@ -782,7 +785,7 @@ static NTSTATUS map_image_impl(const std::shared_ptr<Section>& sec, u64& base, u
         apart = std::make_unique<u8[]>(img.size_of_image);
         if (!lay_out(*sec, apart.get(), pieces)) return st::INVALID_IMAGE_FORMAT;
     }
-    const u64 behind = align_up(pieces.size() * 4, kPage);
+    const u64 behind = pieces.empty() ? 0 : host_end(img.size_of_image) - align_up(img.size_of_image, kPage) + host_end(pieces.size() * 4);
     // A 32-bit DLL that can be anywhere goes to the upper end of what programs have, as on Windows. Most say they would like to be at
     // 10000000, and so do old ones that can be nowhere else: these found kernel32.dll there, and their programs did not start.
     const bool aside = !base && img.x86() && img.reloc_rva && img.dll_characteristics & 0x40 && img.characteristics & 0x2000;
@@ -803,7 +806,7 @@ static NTSTATUS map_image_impl(const std::shared_ptr<Section>& sec, u64& base, u
     }
     if (apart) {
         std::memcpy(gp<void>(at), apart.get(), img.size_of_image);
-        if (behind) std::memcpy(gp<u8>(at) + align_up(img.size_of_image, kPage), pieces.data(), pieces.size() * 4);
+        if (behind) std::memcpy(gp<u8>(at) + host_end(img.size_of_image), pieces.data(), pieces.size() * 4);
         apart.reset();
     } else if (!lay_out(*sec, gp<u8>(at), pieces)) {
         as.unmap_view(at);
@@ -815,6 +818,7 @@ static NTSTATUS map_image_impl(const std::shared_ptr<Section>& sec, u64& base, u
     // Page protections: headers read-only, then each section.
     u64 hb = at, hs = align_up(img.size_of_headers, kPage);
     u32 old;
+    if (host_page() != kPage) hs = img.size_of_image; // remove staging writes before granting execute
     as.protect(hb, hs, PAGE_READONLY, old);
     for (auto& sc : img.sections) {
         u32 prot = section_protection(sc.chars);
@@ -841,22 +845,22 @@ static void replace_calls(const Section& sec, u64 base) {
     for (auto& s : sec.img.sections) {
         if (!(s.chars & 0x20000000)) continue;  // IMAGE_SCN_MEM_EXECUTE
         const u64 from = base + s.va, to = from + (std::min(s.vsize, s.raw_size) & ~3u);
-        for (u64 page = align_down(from, kPage); page < to; page += kPage) {
+        for (u64 page = align_down(from, host_page()); page < to; page += host_page()) {
             std::vector<u32> code;  // a copy of the page once there is one to change: Android runs no changed page of a file
-            for (u64 at = std::max(page, from); at + 4 <= to && at < page + kPage; at += 4) {
+            for (u64 at = std::max(page, from); at + 4 <= to && at < page + host_page(); at += 4) {
                 const u32* p = gp<u32>(at);
                 if ((p[0] & 0xFFE0001F) != kSvc || (p[0] >> 5 & 0xFFFF) >= 0x2000) continue;  // the numbers of services end there
-                if (code.empty()) code.assign(gp<u32>(page), gp<u32>(page + kPage));
+                if (code.empty()) code.assign(gp<u32>(page), gp<u32>(page + host_page()));
                 code[(at - page) / 4] ^= kSvc ^ kHvc;
                 ++changed;
             }
             if (code.empty()) continue;
             void* there = gp<void>(page);
-            if (mmap(there, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
+            if (mmap(there, host_page(), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
                 fatal("cannot change %s: %s", path.c_str(), strerror(errno));
-            std::memcpy(there, code.data(), kPage);
-            if (mprotect(there, kPage, PROT_READ | PROT_EXEC) != 0) fatal("cannot change %s: %s", path.c_str(), strerror(errno));
-            __builtin___clear_cache(gp<char>(page), gp<char>(page + kPage));
+            std::memcpy(there, code.data(), host_page());
+            if (mprotect(there, host_page(), PROT_READ | PROT_EXEC) != 0) fatal("cannot change %s: %s", path.c_str(), strerror(errno));
+            __builtin___clear_cache(gp<char>(page), gp<char>(page + host_page()));
         }
     }
     PN_INFO("[image] %d system calls of %s replaced", changed, path.c_str());

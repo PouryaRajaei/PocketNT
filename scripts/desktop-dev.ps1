@@ -40,7 +40,8 @@ try {
     & "$root/scripts/desktop-kernel.ps1" -Ndk $ndk
     Copy-Item "$out/kernel/pocketnt" lib/arm64-v8a/libpocketnt.so -Force
     & "$jdk/jar.exe" uf dev.apk -C dex classes.dex lib assets
-    & "$bt/zipalign.exe" -f -p 4 dev.apk aligned.apk
+    & "$bt/zipalign.exe" -f -P 16 4 dev.apk aligned.apk
+    & "$root/scripts/check-pages.ps1" "$work/aligned.apk"
     & "$bt/apksigner.bat" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$out/$name.apk" aligned.apk
     & "$bt/apksigner.bat" verify "$out/$name.apk"
 } finally { Pop-Location }

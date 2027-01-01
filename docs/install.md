@@ -9,8 +9,8 @@ with pages of their own: [Linux](linux.md) and [the Mac](macos.md).
 - About **14 GB of free space**. The download is 6.4 GB of it.
 - A **license for Windows 11**.
 
-Phones with memory pages of 16 KB cannot run Windows; the app says so when it starts. The graphics are drawn with the phone's GPU if it
-fits, and with the processor if not. The app finds out by itself.
+DeskBridge runs Windows directly on ARM64 Android with 4 KB pages and has experimental support for
+[16 KB pages](deskbridge.md#memory-page-sizes). It uses the phone's GPU when available and the CPU otherwise.
 
 The app contains no Windows files. It gets them from Microsoft.
 

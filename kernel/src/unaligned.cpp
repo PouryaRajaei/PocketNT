@@ -15,6 +15,7 @@
 #include "log.hpp"
 #include "oldcpu.hpp"
 #include "vm.hpp"
+#include "hostpage.hpp"
 
 // The encodings are those of the Arm Architecture Reference Manual (DDI 0487), "Loads and stores".
 
@@ -63,26 +64,26 @@ u64 target(u64 at, u32 w) { return at + u64(i64(i32(w << 6) >> 6) * 4); }
 // Replace one instruction word safely, handling kernels that disallow /proc/self/mem writes
 // and Android's restriction against executing modified file-backed pages.
 static bool remap_patched_page(u64 at, u32 w) {
-    const u64 page = align_down(at, kPage);
-    void* room = mmap(nullptr, 3 * kPage, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    const u64 page = align_down(at, host_page());
+    void* room = mmap(nullptr, 3 * host_page(), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (room == MAP_FAILED) return false;
-    u8* p = static_cast<u8*>(room) + kPage;
+    u8* p = static_cast<u8*>(room) + host_page();
     bool ok = false;
-    if (mprotect(p, kPage, PROT_READ | PROT_WRITE) == 0) {
-        std::memcpy(p, gp<void>(page), kPage);
+    if (mprotect(p, host_page(), PROT_READ | PROT_WRITE) == 0) {
+        std::memcpy(p, gp<void>(page), host_page());
         std::memcpy(p + (at - page), &w, 4);
-        __builtin___clear_cache(reinterpret_cast<char*>(p), reinterpret_cast<char*>(p + kPage));
-        if (mprotect(p, kPage, PROT_READ | PROT_EXEC) == 0 &&
-            mremap(p, kPage, kPage, MREMAP_MAYMOVE | MREMAP_FIXED, gp<void>(page)) != MAP_FAILED) {
+        __builtin___clear_cache(reinterpret_cast<char*>(p), reinterpret_cast<char*>(p + host_page()));
+        if (mprotect(p, host_page(), PROT_READ | PROT_EXEC) == 0 &&
+            mremap(p, host_page(), host_page(), MREMAP_MAYMOVE | MREMAP_FIXED, gp<void>(page)) != MAP_FAILED) {
             ok = true;
         }
     }
     if (ok) {
-        munmap(room, kPage);
-        munmap(p + kPage, kPage);
+        munmap(room, host_page());
+        munmap(p + host_page(), host_page());
         __builtin___clear_cache(gp<char>(at), gp<char>(at + 4));
     } else {
-        munmap(room, 3 * kPage);
+        munmap(room, 3 * host_page());
     }
     return ok;
 }
@@ -112,17 +113,17 @@ void put_word(u64 at, u32 w) {
         __builtin___clear_cache(gp<char>(at), gp<char>(at + 4));
         return;
     }
-    const u64 page = align_down(at, kPage);
+    const u64 page = align_down(at, host_page());
     const int orig = known ? win_prot_to_host(m.Protect) : (PROT_READ | PROT_EXEC);
     if (orig & PROT_WRITE) {
         __atomic_store_n(gp<u32>(at), w, __ATOMIC_RELEASE);
         __builtin___clear_cache(gp<char>(at), gp<char>(at + 4));
         return;
     }
-    if (mprotect(gp<void>(page), kPage, PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
+    if (mprotect(gp<void>(page), host_page(), PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
         __atomic_store_n(gp<u32>(at), w, __ATOMIC_RELEASE);
         __builtin___clear_cache(gp<char>(at), gp<char>(at + 4));
-        mprotect(gp<void>(page), kPage, orig);
+        mprotect(gp<void>(page), host_page(), orig);
         return;
     }
     remap_patched_page(at, w);

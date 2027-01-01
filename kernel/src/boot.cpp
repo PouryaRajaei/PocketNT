@@ -40,6 +40,7 @@
 #include "syscall.hpp"
 #include "win32k/win32k.hpp"
 #include "vm.hpp"
+#include "hostpage.hpp"
 
 namespace pn {
 
@@ -145,11 +146,11 @@ static void setup_kusd() {
             while (std::fgets(line, sizeof line, f)) {
                 if (std::sscanf(line, "%llx-%llx %7s", &a, &b, how) != 3 || a >= 1ull << 32) continue;
                 PN_INFO("[vm] there already: %.*s", static_cast<int>(std::strcspn(line, "\n")), line);
-                kept |= a <= at && at + kPage <= b && !std::strncmp(how, "---", 3);
+                kept |= a <= at && at + host_page() <= b && !std::strncmp(how, "---", 3);
             }
             std::fclose(f);
         }
-        if (!kept || munmap(reinterpret_cast<void*>(at), kPage) != 0 || !map())
+        if (!kept || munmap(reinterpret_cast<void*>(at), host_page()) != 0 || !map())
             fatal("cannot map KUSER_SHARED_DATA at 0x7FFE0000: %s", strerror(why));
     }
 
@@ -415,7 +416,7 @@ static void wow_process(u64 p, u64 pp) {
     *gp<u16>(info + 0x10) = kMachine, *gp<u16>(info + 0x12) = IMAGE_FILE_MACHINE_I386;
     // PS_SYSTEM_DLL_INIT_BLOCK
     const u64 block = g_ntdll.LdrSystemDllInitBlock;
-    u64 b = align_down(block, kPage), n = 2 * kPage;
+    u64 b = host_start(block), n = host_end(block + 0x58) - b;
     if (mprotect(gp<void>(b), n, PROT_READ | PROT_WRITE) != 0) fatal("ntdll cannot be told about 32-bit code");
     *gp<u64>(block + 0x8) = g_ntdll32 - *gp<u32>(g_ntdll32 + *gp<u32>(g_ntdll32 + 0x3C) + 24 + 0x1C);
     static constexpr const char* kShared[] = {"LdrInitializeThunk", "KiUserExceptionDispatcher", "KiUserApcDispatcher", "KiUserCallbackDispatcher",

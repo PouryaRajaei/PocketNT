@@ -249,10 +249,10 @@ final class Kernel {
         return Os.sysconf(OsConstants._SC_PAGESIZE);
     }
 
-    /** Why this phone cannot run Windows at all, null if nothing is known against it. */
+    /** Host granules supported by the native Android address space. */
     static String unfit(Context ctx) {
-        // Windows' files and programs count on pages of 4 KB.
-        return pageSize() == 4096 ? null : ctx.getString(R.string.unfit_pages, pageSize() / 1024);
+        long bytes = pageSize();
+        return bytes == 4096 || bytes == 16384 ? null : ctx.getString(R.string.unfit_pages, bytes / 1024);
     }
 
     /**

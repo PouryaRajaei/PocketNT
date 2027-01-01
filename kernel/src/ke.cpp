@@ -33,6 +33,7 @@
 #include "syscall.hpp"
 #include "thread.hpp"
 #include "vm.hpp"
+#include "hostpage.hpp"
 #include "nt/afd.hpp"
 
 namespace pn::ke {
@@ -307,7 +308,9 @@ std::shared_ptr<Object> share_section(const Section& s) {
     c->host_path.assign(s.host_path.data(), s.host_path.size());
     if (s.host_path.empty()) {
         constexpr u64 kAlign = 0x10000;  // views start at allocation granularity
-        c->block = shm_alloc(align_up(s.size, kPage) + kAlign);
+        // A short view still maps the entire final host page. Do not let
+        // that page overlap the header or data of the next shared block.
+        c->block = shm_alloc(host_end(s.size) + kAlign);
         c->mem = align_up(c->block, kAlign);
     }
     return proxy(c);
