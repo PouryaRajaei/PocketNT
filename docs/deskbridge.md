@@ -61,4 +61,4 @@ The physical-device probe also exercises a separate fixture with a user profile,
 
 ## Touchscreen mouse
 
-Turn on Mouse in the desktop menu. Slide one finger to move the pointer. Tap anywhere to click at the pointer. For a right-click, hold one finger still or tap with two fingers. To drag, double-tap and hold the second tap, then move. Use one finger for a left-button drag or two for a right-button drag. Slide two fingers together to scroll or pinch to zoom. Pointer speed and size remain in the menu. There is no floating mouse panel.
+Turn on Mouse in the desktop menu. Slide one finger to move the pointer. Tap anywhere to click at the pointer. For a right-click, hold one finger still or tap with two fingers. To drag, double-tap and hold the second tap, then move. A second contact presses immediately and keeps the button down until lift. A quick second release completes a double-click. Single taps wait up to 280 ms so a drag on a title bar does not maximize it. Use one finger for a left-button drag or two for a right-button drag. Slide two fingers together to scroll or pinch to zoom. Pointer speed and size remain in the menu. There is no floating mouse panel.
