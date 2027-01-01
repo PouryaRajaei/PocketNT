@@ -46,12 +46,71 @@ public final class InputProbe extends Instrumentation {
                 }
                 check(text.toString().equals("سلام!bookoo"), "wire text " + text);
                 check(click && moved, "click=" + click + ", move=" + moved);
-                result.putString("result", "PASS: portrait IME overlay, composition, reconnect, repeats, click and movement");
+                importChecks();
+                result.putString("result", "PASS: import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click and movement");
                 finish(-1, result);
             } finally { link.close(); }
         } catch (Throwable t) {
             result.putString("error", android.util.Log.getStackTraceString(t));
             finish(0, result);
+        }
+    }
+
+    // Use this probe package's own DocumentsProvider, never the user's installation.
+    private void importChecks() throws Exception {
+        android.content.Context ctx = getTargetContext();
+        check(ctx.getPackageName().endsWith(".probe"), "test package");
+        android.net.Uri tree = android.provider.DocumentsContract.buildTreeDocumentUri(
+                ctx.getPackageName() + ".documents", "/");
+        check(!PocketImport.accepts(tree), "reject unrelated provider");
+        check(!PocketImport.accepts(android.provider.DocumentsContract.buildTreeDocumentUri(
+                PocketImport.AUTHORITY, "Users/user")), "reject profile-only import");
+        check(PocketImport.accepts(android.provider.DocumentsContract.buildTreeDocumentUri(
+                PocketImport.AUTHORITY, "/")), "accept full PocketNT drive");
+        java.io.File source = new java.io.File(ctx.getFilesDir(), "rootfs");
+        java.io.File stage = new java.io.File(ctx.getCacheDir(), "stage-" + UUID.randomUUID());
+        check(source.mkdir() && stage.mkdir(), "new test directories");
+        try {
+            String config = "Windows/System32/config/";
+            String[] paths = {"Windows/System32/ntdll.dll", "Windows/System32/KERNEL32.DLL",
+                    config + "SYSTEM", config + "SOFTWARE", config + "SAM", config + "SECURITY",
+                    config + "DEFAULT", "Users/user/NTUSER.DAT", config + "POCKETNT.JOURNAL",
+                    "Users/user/AppData/Roaming/Preferences", "Program Files/Example/app.exe",
+                    "ProgramData/Example/config", "Users/user/Documents/گزارش.txt"};
+            for (String id : paths) {
+                java.io.File item = new java.io.File(source, id);
+                item.getParentFile().mkdirs();
+                java.nio.file.Files.write(item.toPath(), id.getBytes("UTF-8"));
+            }
+            try {
+                new PocketImport(ctx.getContentResolver(), tree, stage, (line, at, of) -> false).copy();
+                throw new AssertionError("ignored cancellation");
+            } catch (InterruptedException expected) { }
+            check(stage.list().length == 0, "cancel before writing");
+            int files = new PocketImport(ctx.getContentResolver(), tree, stage, (line, at, of) -> true).copy();
+            check(files == paths.length, "file count");
+            for (String id : paths) {
+                byte[] copy = java.nio.file.Files.readAllBytes(new java.io.File(stage, id).toPath());
+                check(java.util.Arrays.equals(copy, id.getBytes("UTF-8")), "copy of " + id);
+            }
+            Kernel.deleteTree(stage);
+            check(stage.mkdir(), "reset staging");
+            java.io.File journal = new java.io.File(source, config + "POCKETNT.JOURNAL");
+            boolean[] changed = {false};
+            try {
+                new PocketImport(ctx.getContentResolver(), tree, stage, (line, at, of) -> {
+                    if (line == 2 && at > 0 && !changed[0]) {
+                        changed[0] = true;
+                        try { java.nio.file.Files.write(journal.toPath(), new byte[]{1,2,3}); }
+                        catch (java.io.IOException e) { throw new AssertionError(e); }
+                    }
+                    return true;
+                }).copy();
+                throw new AssertionError("accepted changed journal");
+            } catch (java.io.IOException expected) { check(changed[0], "journal modification"); }
+        } finally {
+            Kernel.deleteTree(source);
+            Kernel.deleteTree(stage);
         }
     }
 
