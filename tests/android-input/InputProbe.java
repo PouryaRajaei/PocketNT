@@ -74,7 +74,7 @@ public final class InputProbe extends Instrumentation {
                 check(leftDrag && rightDrag && right && wheel && buttons == 0,
                         "left drag=" + leftDrag + ", right drag=" + rightDrag + ", right=" + right + ", wheel=" + wheel + ", held=" + buttons);
                 importChecks();
-                result.putString("result", "PASS: input language protocol and badge, import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, immediate hold, both drags, right-click, scroll and release");
+                result.putString("result", "PASS: input language protocol and badge, snapshot round trip, corruption and cancellation, import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, immediate hold, both drags, right-click, scroll and release");
                 finish(-1, result);
             } finally { link.close(); }
         } catch (Throwable t) {
@@ -84,6 +84,39 @@ public final class InputProbe extends Instrumentation {
     }
 
     // Use this probe package's own DocumentsProvider, never the user's installation.
+    private void snapshotChecks(java.io.File source, java.io.File stage) throws Exception {
+        String name = "Users/user/Documents/گزارش.txt";
+        java.io.File link = new java.io.File(source, "report-link");
+        android.system.Os.symlink(name, link.getPath());
+        byte[] attr = {2,0,0,0};
+        android.system.Os.setxattr(new java.io.File(source, name).getPath(), "user.nt.attributes", attr, 0);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        SnapshotArchive.Progress go = (at, total, path) -> true;
+        SnapshotArchive.write(source, out, "test", "en-US", go);
+        byte[] data = out.toByteArray();
+        SnapshotArchive.Info info = SnapshotArchive.read(new java.io.ByteArrayInputStream(data), stage, go);
+        check(info.version().equals("test") && info.language().equals("en-US"), "snapshot metadata");
+        check(java.util.Arrays.equals(java.nio.file.Files.readAllBytes(new java.io.File(stage, "report-link").toPath()),
+                name.getBytes("UTF-8")), "restored link and Unicode file");
+        check(java.util.Arrays.equals(attr, android.system.Os.getxattr(new java.io.File(stage, name).getPath(),
+                "user.nt.attributes")), "restored attributes");
+        for (int i = 0; i < 3; i++) {
+            Kernel.deleteTree(stage);
+            check(stage.mkdir(), "new snapshot stage");
+            byte[] copy = data.clone();
+            if (i == 1) copy[copy.length / 3] ^= 1;
+            try {
+                SnapshotArchive.read(new java.io.ByteArrayInputStream(copy, 0, i == 0 ? copy.length / 2 : copy.length),
+                        stage, i == 2 ? (at, total, path) -> at == 0 : go);
+                throw new AssertionError("accepted incomplete, damaged or cancelled snapshot " + i);
+            } catch (java.io.IOException e) { check(i != 2, "cancellation"); }
+            catch (InterruptedException e) { check(i == 2, "unexpected interruption"); }
+        }
+        Kernel.deleteTree(stage);
+        check(stage.mkdir() && link.delete(), "clear snapshot fixture");
+        android.system.Os.removexattr(new java.io.File(source, name).getPath(), "user.nt.attributes");
+    }
+
     private void importChecks() throws Exception {
         android.content.Context ctx = getTargetContext();
         check(ctx.getPackageName().endsWith(".probe"), "test package");
@@ -122,6 +155,7 @@ public final class InputProbe extends Instrumentation {
             }
             Kernel.deleteTree(stage);
             check(stage.mkdir(), "reset staging");
+            snapshotChecks(source, stage);
             java.io.File journal = new java.io.File(source, config + "POCKETNT.JOURNAL");
             boolean[] changed = {false};
             try {

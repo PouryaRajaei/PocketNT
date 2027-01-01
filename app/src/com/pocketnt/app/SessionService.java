@@ -124,8 +124,12 @@ public final class SessionService extends Service {
     }
 
     private static Notification.Builder atWork(Context ctx) {
+        boolean snapshot = SnapshotActivity.busy();
+        PendingIntent open = snapshot ? PendingIntent.getActivity(ctx, 6,
+                new Intent(ctx, SnapshotActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE) : opener(ctx);
         return new Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(ctx.getString(R.string.work_title)).setContentIntent(opener(ctx)).setOngoing(true)
+                .setContentTitle(ctx.getString(snapshot ? R.string.snapshot_title : R.string.work_title)).setContentIntent(open).setOngoing(true)
                 .setOnlyAlertOnce(true);
     }
 
@@ -210,6 +214,7 @@ public final class SessionService extends Service {
     @Override
     public void onTaskRemoved(Intent intent) {
         if (!setup) return;
+        SnapshotActivity.abandon();
         Setup.abandon();
         stopSelf();
     }

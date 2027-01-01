@@ -182,6 +182,7 @@ final class Setup {
                 importing = true;
                 show(Page.AGREE);
             }));
+        if (back == null) row(col, button(R.string.snapshot_title, v -> activity.snapshots()));
         Button next = mainButton(R.string.next, v -> {
             importing = false;
             prefs.edit().putString("windows language", image.language).apply();
@@ -251,6 +252,7 @@ final class Setup {
         if (back == null && !kernel.installed())
             option(string(R.string.import_pocket), string(R.string.import_about),
                     button(R.string.import_choose, v -> pickPocket()));
+        if (back == null) row(col, button(R.string.snapshot_title, v -> activity.snapshots()));
         Uri here = image.here(activity);
         long part = here != null ? 0 : image.part(activity);
         if (here != null) {

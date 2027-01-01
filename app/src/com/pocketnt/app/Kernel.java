@@ -75,8 +75,32 @@ final class Kernel {
         WindowsDocuments.changed(ctx);
     }
 
-    /** Finishes what replaceRoot() began, at the next start if the app ended in between. */
+    private File previousSnapshot() {
+        return new File(ctx.getFilesDir(), "rootfs.before-snapshot");
+    }
+
+    // Snapshot replacement must never merge the previous owner's files into the restored drive.
+    void restoreRoot(File stage) throws IOException {
+        File previous = previousSnapshot();
+        if (running() || previous.exists() || oldRoot().exists()
+                || !new File(stage, "Windows/System32/ntdll.dll").isFile())
+            throw new IOException("Windows drive not ready for replacement");
+        boolean existing = root().exists();
+        if (existing && !root().renameTo(previous)) throw new IOException("Cannot set aside drive C");
+        if (!stage.renameTo(root())) {
+            if (existing && !previous.renameTo(root())) throw new IOException("Reopen the app to recover drive C");
+            throw new IOException("Cannot activate snapshot");
+        }
+        deleteTree(previous);
+        WindowsDocuments.changed(ctx);
+    }
+
     void tidy() {
+        File previous = previousSnapshot();
+        if (previous.exists() && !SnapshotActivity.busy()) {
+            if (!root().exists()) previous.renameTo(root());
+            else if (installed()) new Thread(() -> deleteTree(previous), "snapshot-cleanup").start();
+        }
         File old = oldRoot();
         if (!old.exists()) return;
         if (!installed()) {
@@ -405,11 +429,20 @@ final class Kernel {
     }
 
     /** Ends kernel processes left behind by an app process that died. */
-    void killStrays() {
+    void quiesce() throws IOException, InterruptedException {
+        for (int i = 0; i < 50; i++) {
+            if (!killStrays()) return;
+            Thread.sleep(100);
+        }
+        throw new IOException("Windows is still stopping");
+    }
+
+    boolean killStrays() {
+        boolean found = false;
         List<String> ours = Arrays.asList(binary().getAbsolutePath(),
                 new File(binary().getParentFile(), "libpntsetup.so").getAbsolutePath());
         File[] procs = new File("/proc").listFiles();
-        if (procs == null) return;
+        if (procs == null) return true;
         int self = android.os.Process.myPid();
         for (File p : procs) {
             int pid;
@@ -421,9 +454,10 @@ final class Kernel {
             if (pid == self) continue;
             try {
                 String exe = new File(p, "exe").getCanonicalPath();
-                if (ours.contains(exe)) android.os.Process.killProcess(pid);
+                if (ours.contains(exe)) { found = true; android.os.Process.killProcess(pid); }
             } catch (IOException | SecurityException ignored) {
             }
         }
+        return found;
     }
 }

@@ -122,6 +122,7 @@ final class Session implements Link.Listener {
 
     /** Starts Windows if it does not run, with a display of this size and DPI, and its shell. */
     void start(int width, int height, int dpi) throws IOException {
+        if (SnapshotActivity.busy()) throw new IOException(app.getString(R.string.snapshot_busy));
         if (running()) return;
         if (link != null) link.close();
         link = null;
