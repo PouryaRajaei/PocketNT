@@ -54,14 +54,30 @@ final class MouseCapture {
         return false;
     }
 
+    // Keep the fork buildable with SDK 36 while using public Android 17 APIs when present.
+    static void captureKeyboard(android.view.WindowManager.LayoutParams params) {
+        try {
+            android.view.WindowManager.LayoutParams.class.getMethod("setKeyboardCaptureEnabled", boolean.class)
+                    .invoke(params, true);
+        } catch (ReflectiveOperationException ignored) {
+            // Standard keyboard dispatch remains available.
+        }
+    }
+
     static void match(View view, boolean enabled) {
         if (view == null) return;
         boolean capture = enabled && view.isShown() && view.hasWindowFocus() && hasMouse();
         if (capture && !view.hasPointerCapture()) {
             view.requestFocus();
             // Android 17 can preserve trackpad fingers instead of converting them to a relative mouse.
-            if (Build.VERSION.SDK_INT >= 37) view.requestPointerCapture(View.POINTER_CAPTURE_MODE_ABSOLUTE);
-            else view.requestPointerCapture();
+            if (Build.VERSION.SDK_INT >= 37) {
+                try {
+                    int mode = View.class.getField("POINTER_CAPTURE_MODE_ABSOLUTE").getInt(null);
+                    View.class.getMethod("requestPointerCapture", int.class).invoke(view, mode);
+                    return;
+                } catch (ReflectiveOperationException ignored) { }
+            }
+            view.requestPointerCapture();
         } else if (!capture && view.hasPointerCapture()) view.releasePointerCapture();
     }
 }

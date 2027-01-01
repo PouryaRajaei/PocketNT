@@ -262,6 +262,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             if (soft != null) soft.reset();
             panel.releaseKeys();
             if (session.gamepads() != null) session.gamepads().release();
+            if (isExternalOutputActive()) session.external().resumeInput();
             return;
         }
         Older.hideBars(getWindow());  // Android may have shown them again meanwhile
@@ -285,7 +286,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected void matchCapture() {
         if (panel == null) return;
         boolean on = wantsCapture() && link() != null && bar.getVisibility() != View.VISIBLE;
-        MouseCapture.match(panel, on);
+        MouseCapture.match(panel, on && !session.external().ownsPointer());
         if (pointerSpeedButton != null)
             pointerSpeedButton.setText(getString(R.string.pointer_speed, MouseCapture.speedPercent(this)));
         if (captureButton == null) return;
@@ -413,7 +414,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private void captureKeys() {
         if (Build.VERSION.SDK_INT < 37) return;
         WindowManager.LayoutParams at = getWindow().getAttributes();
-        at.setKeyboardCaptureEnabled(true);
+        MouseCapture.captureKeyboard(at);
         getWindow().setAttributes(at);
     }
 

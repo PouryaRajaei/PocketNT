@@ -119,6 +119,7 @@ final class ExternalOutput {
             }
             updateRawSizeFromDisplay(d);
             syncSize();
+            if (d.getState() == Display.STATE_ON) resumeInput();
         }
     };
 
@@ -268,6 +269,9 @@ final class ExternalOutput {
         updateRawSizeFromDisplay(display);
         try {
             ExternalPresentation p = new ExternalPresentation(windowCtx, display);
+            p.setOnDismissListener(dialog -> {
+                if (presentation == p) bringBack();
+            });
             p.show();
             presentation = p;
             view = p.displayView;
@@ -287,8 +291,27 @@ final class ExternalOutput {
         } catch (RuntimeException e) {
             Log.w(Kernel.TAG, "external: failed to show presentation on display " + display.getDisplayId(), e);
             closePresentationOnly();
+            svc.setExternalActive(false, null);
             Toast.makeText(app, R.string.external_failed, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    // Reacquire only on the monitor's own window. Never receive another app's input.
+    boolean ownsPointer() {
+        return view != null && view.hasWindowFocus() && view.hasPointerCapture();
+    }
+
+    void resumeInput() {
+        ExternalPresentation p = presentation;
+        if (p == null || p.displayView == null) return;
+        p.displayView.post(() -> {
+            if (presentation != p || !p.isShowing()) return;
+            p.displayView.requestFocus();
+            if (p.displayView.hasWindowFocus()) {
+                if (session.link() != null) session.link().focus();
+                p.matchMouse();
+            }
+        });
     }
 
     void bringBack() {
@@ -525,7 +548,7 @@ final class ExternalOutput {
                 Older.wholeScreen(w);
                 if (Build.VERSION.SDK_INT >= 37) {
                     WindowManager.LayoutParams at = w.getAttributes();
-                    at.setKeyboardCaptureEnabled(true);
+                    MouseCapture.captureKeyboard(at);
                     w.setAttributes(at);
                 }
             }
@@ -543,6 +566,7 @@ final class ExternalOutput {
         public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
             if (!focused) releaseKeys();
+            else resumeInput();
             matchMouse();
         }
 
@@ -904,6 +928,9 @@ final class ExternalOutput {
                 for (int vk : held.values()) link.key(vk, false);
             }
             held.clear();
+            if (cursorButtons != 0 && link != null) link.pointer(Math.round(cursorX), Math.round(cursorY), 0);
+            cursorButtons = 0;
+            movedX = movedY = 0;
         }
     }
 }
