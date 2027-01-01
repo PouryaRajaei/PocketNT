@@ -81,6 +81,11 @@ final class PanelView extends View {
 
     /** Input goes to this link from now on, to a Windows of this DPI. */
     void attach(Link l, int dpi) {
+        if (link != l) {
+            inputGeneration++;
+            sent = composing = "";
+            typed = null;
+        }
         link = l;
         displayDpi(dpi);
     }
@@ -222,8 +227,7 @@ final class PanelView extends View {
         else type(s);
         composing = "";
         typed = null;
-        sent += s;
-        if (sent.length() > 400) sent = sent.substring(sent.length() - 200);
+        remember(s);
         if (externalTouchpad && externalSync != null) externalSync.onComposing("");
         invalidate();
     }
@@ -241,6 +245,11 @@ final class PanelView extends View {
         sent = sent.substring(0, sent.length() - length);
         typed = composing = s;
         return true;
+    }
+
+    private void remember(String text) {
+        sent += text;
+        if (sent.length() > 400) sent = sent.substring(sent.offsetByCodePoints(sent.length(), -200));
     }
 
     /** Makes s of what Windows has. */
@@ -1928,6 +1937,7 @@ final class PanelView extends View {
             public void closeConnection() {
                 if (active()) {
                     finishComposingText();
+                    sent = "";
                     inputGeneration++;
                 }
                 super.closeConnection();
@@ -2000,8 +2010,8 @@ final class PanelView extends View {
                 if (!active()) return false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     int c = event.getUnicodeChar();
-                    if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) sent = sent.substring(0, Math.max(0, sent.length() - 1));
-                    else if (c > 32) sent += new String(Character.toChars(c));
+                    if (event.getKeyCode() == KeyEvent.KEYCODE_DEL && !sent.isEmpty()) sent = sent.substring(0, sent.offsetByCodePoints(sent.length(), -1));
+                    else if (c > 32) remember(new String(Character.toChars(c)));
                     else if (!KeyEvent.isModifierKey(event.getKeyCode())) sent = "";
                 }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) PanelView.this.onKeyDown(event.getKeyCode(), event);
@@ -2186,6 +2196,7 @@ final class PanelView extends View {
 
     /** The window lost the focus: what was held will not be seen going up. */
     void releaseKeys() {
+        sent = "";
         for (int vk : held.values()) link.key(vk, false);
         held.clear();
         releaseVirtualMouse();
