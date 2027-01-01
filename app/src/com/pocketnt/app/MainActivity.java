@@ -233,7 +233,7 @@ public final class MainActivity extends PanelActivity {
         panel.post(() -> launch(first, () -> receive(getIntent())));
     }
 
-    private TextView externalTile;
+    private TextView externalTile, usePhone;
 
     @Override
     protected boolean isExternalOutputActive() {
@@ -261,6 +261,7 @@ public final class MainActivity extends PanelActivity {
 
     private void matchExternalTile() {
         if (externalTile == null) return;
+        if (usePhone != null) usePhone.setVisibility(isExternalOutputActive() ? View.VISIBLE : View.GONE);
         externalTile.setText(isExternalOutputActive() ? R.string.bar_external_phone : R.string.bar_external);
     }
 
@@ -275,6 +276,14 @@ public final class MainActivity extends PanelActivity {
         barTile(R.string.help, R.drawable.ic_menu_help, 0xFF0E7490, () -> Help.show(this));
         matchExternalTile();
 
+        usePhone = barButton(R.string.use_phone, R.drawable.ic_external_phone, () -> {
+            if (!isExternalOutputActive()) return;
+            panel.showKeyboard(false);
+            panel.releaseKeys();
+            if (panel.hasPointerCapture()) panel.releasePointerCapture();
+            if (moveTaskToBack(true)) session.external().resumeInput();
+        });
+        matchExternalTile();
         addKeyboardSwitches();
         barButton(R.string.keyboard_layouts, R.drawable.ic_menu_keyboard, () -> KeyboardLayouts.show(this));
         addScreenKeysButton();
