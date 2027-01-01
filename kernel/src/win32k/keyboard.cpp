@@ -37,6 +37,7 @@ bool types(u32 vk) { return (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')
 // The layout that Windows has for a language: its number, its file, and the number in its handle, where that is another one
 // than the language ("Layout Id" in the registry). Languages with an input method type Latin letters with a US keyboard.
 constexpr LayoutEntry kKnown[] = {
+    {0x429, 0x429, u"KBDFA"},          {0x429, 0x50429, u"KBDFAR", 0xF058},
     {0x409, 0x409, u"KBDUS"},          {0x401, 0x401, u"KBDA1"},   {0x405, 0x405, u"KBDCZ"},   {0x407, 0x407, u"KBDGR"},
     {0x40A, 0x40A, u"KBDSP"},          {0xC0A, 0x40A, u"KBDSP"},   {0x40C, 0x40C, u"KBDFR"},   {0x410, 0x410, u"KBDIT"},
     {0x40D, 0x40D, u"KBDHEB"},         {0x40D, 0x2040D, u"KBDHEBL3", 0xF03D}, {0x40D, 0x3040D, u"KBDHEBSI", 0xF0D2},

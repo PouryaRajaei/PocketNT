@@ -1,4 +1,5 @@
 <resources>
+    <string name="open_desktop_options">برای تغییر این تنظیمات، دسکتاپ را روی گوشی باز کنید.</string>
     <string name="input_language">زبان فعال ورودی: %1$s</string>
     <string name="input_language_unknown">زبان کیبورد نامشخص است</string>
 </resources>

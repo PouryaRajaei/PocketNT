@@ -125,7 +125,7 @@ u32 typing_modifiers(u32 layout, const u8* keys) {
     return mods;
 }
 
-// A supplied character, including AltGr, belongs to Android only on the default layout.
+// Only an implicit default takes characters from the phone's physical keyboard map.
 bool types_override(u32 layout, u32 mods, const u8* keys) {
     return layout == layout_default() && (!(mods & 6) || ((keys[0xA5] & 0x80) && !(keys[0x11] & 0x80)));
 }
@@ -1051,7 +1051,7 @@ NTSYS(NtUserTranslateMessage) {
     const u32 layout = thread_layout(w->tid);
     const u32 mods = typing_modifiers(layout, keys);
     Typed t = typed_by(layout, vk, mods, keys[0x14] & 1);
-    if (const char16_t ch = q.types[vk & 0xFF]; ch && types_override(layout, mods, keys)) t = {std::u16string(1, ch), false};
+    if (const char16_t ch = q.types[vk & 0xFF]; ch && !q.layout && types_override(layout, mods, keys)) t = {std::u16string(1, ch), false};
     if (vk == 0xE7 && q.packet) t = {std::u16string(1, q.packet), false};
     if (t.text.empty()) return 0;
     const bool alt = msg == 0x104;
@@ -1079,7 +1079,7 @@ NTSYS(NtUserToUnicodeEx) {
     Queue& q = queue_of(w32(c).tid);
     const Input& in = input_state();
     const char16_t ch = q.keys[vk & 0xFF] & 0x80 ? q.types[vk & 0xFF] : in.keys[vk & 0xFF] & 0x80 ? in.types[vk & 0xFF] : u'\0';
-    if (ch && types_override(layout, mods, ks)) t = {std::u16string(1, ch), false};
+    if (ch && !q.layout && types_override(layout, mods, ks)) t = {std::u16string(1, ch), false};
     if (vk == 0xE7 && q.packet) t = {std::u16string(1, q.packet), false};
     if (t.text.empty()) return 0;
     if (q.accent) t = {with_accent(layout, q.accent, t.text[0]), false};

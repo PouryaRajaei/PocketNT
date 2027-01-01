@@ -65,8 +65,11 @@ directly; the choice is remembered. While the mouse is on, the three- and four-f
 What you connect to the phone works in Windows. On a trackpad two fingers scroll, and moving them apart or together zooms, where the program can
 do that. Android keeps some shortcuts for itself; from Android 17 on, Win and Alt+Tab come to Windows.
 
-On the default Windows keyboard, a physical keyboard types with the layout chosen in Android. To use another Windows keyboard,
-open **More → Additional Windows keyboards**, select the keyboards you want and save. Save your work before restarting Windows.
+Click the language beside the taskbar clock to choose a keyboard for the active window. The check marks its current
+layout. Use the arrow keys and Enter to choose, or Esc to close. Before an explicit selection the default layout
+accepts characters from Android. Selecting a Windows keyboard, even the default one, uses its Windows key map.
+To add a keyboard, choose **Add or remove keyboards** in this panel or **More → Additional Windows keyboards**
+on the phone. Select the keyboards you want and save. Save your work before restarting Windows.
 This uses keyboard files already in Windows and needs no language pack. The first time the app runs, it turns on the Windows
 keyboard of each language the phone uses.
 
@@ -78,11 +81,8 @@ In editors that support paragraph direction, **Ctrl+Right Shift** sets the parag
 **Ctrl+Left Shift** left-to-right (LTR): the chord still reaches the program, and the keyboard switches too.
 **Ctrl+Shift** switching can be turned off with *Ctrl+Shift switches keyboards* in the same menu; with it off,
 Ctrl+Right Shift / Ctrl+Left Shift only reach the program, so they set the paragraph direction and the keyboard
-stays as it is. PocketNT shows the keyboard name after each switch. While a physical keyboard is connected,
-a badge near the bottom-right of the screen keeps the active language visible (for example **EN** or **فا**),
-even with the on-screen keyboard closed. It follows the foreground Windows layout; on the default layout it
-reads Android's active physical character map, or the input method while that is composing. An unrecognized
-map is shown as **?**. Persian and Standard Persian are available under **Additional Windows keyboards**.
+stays as it is. The taskbar shows the foreground Windows layout even with the on-screen keyboard closed.
+Persian and Standard Persian are available under **Additional Windows keyboards**.
 
 *Capture mouse* in the menu gives a mouse or trackpad to Windows alone. Android then keeps no gestures and no edges of the screen for
 itself, and the pointer is the one of the virtual mouse. Touch the screen or the menu button of the taskbar to open the menu, and choose it again to go back. Games that keep
@@ -165,6 +165,11 @@ save files there as well. What is in `C:\Windows` can only be read.
 ## Start and the taskbar
 
 Start searches: type a program's name, in English or in the language of Windows. Its power button shuts Windows down or restarts it.
+
+Click the battery beside the clock (the power icon if no battery is reported) to see the charge and power menu.
+**Power Options** opens the Windows Control Panel applet when installed. Android manages the phone's hardware power policy.
+**Sleep settings** opens the sleep timer on the phone. **Sleep** pauses Windows in memory after leaving the desktop.
+Disconnect projection and close other Windows views first. **Restart** and **Shut down** apply to the Windows session.
 
 ![The Start menu](../site/static/images/start.jpg)
 
