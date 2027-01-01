@@ -22,6 +22,7 @@
 #include <unordered_set>
 
 #include "debug.hpp"
+#include "hostpage.hpp"
 #include "log.hpp"
 #include "thread.hpp"
 #include "vm.hpp"
@@ -91,10 +92,10 @@ void debug_image_mapped(const std::string& path, u64 base) {
         size_t plus = one.find('+');
         if (plus == std::string::npos || one.substr(0, plus) != name) continue;
         u32 rva = static_cast<u32>(std::strtoul(one.c_str() + plus + 1, nullptr, 16));
-        u64 at = base + rva, page = at & ~4095ull;
+        u64 at = base + rva, page = host_start(at);
         u32 insn = *gp<u32>(at);
         bool ok = conditional(insn) || (insn & 0xFC000000) == 0x94000000 || (insn & 0xFFE0FFE0) == 0xAA0003E0 || insn == kPacibsp || relocatable(insn);
-        if (!ok || !own_pages(page, 4096)) {
+        if (!ok || !own_pages(page, host_page())) {
             logf("[trace] cannot break at %s (%08x)", one.c_str(), insn);
             continue;
         }
@@ -107,7 +108,7 @@ void debug_image_mapped(const std::string& path, u64 base) {
             g_sites[reinterpret_cast<u64>(slot + 1)] = Site{0, 0, nullptr, false, at + 4};
         }
         *gp<u32>(at) = kBrk;
-        mprotect(gp<void>(page), 4096, PROT_READ | PROT_EXEC);
+        mprotect(gp<void>(page), host_page(), PROT_READ | PROT_EXEC);
         __builtin___clear_cache(gp<char>(at), gp<char>(at + 4));
     }
     if (!results || ("," + std::string(results) + ",").find("," + name + ",") == std::string::npos) return;
@@ -137,7 +138,8 @@ void debug_image_mapped(const std::string& path, u64 base) {
             hi = std::min(hi, rhi);
             if (lo >= hi) continue;
         }
-        if (!own_pages(lo, hi - lo)) continue;
+        const u64 begin = host_start(lo), bytes = host_end(hi) - begin;
+        if (!own_pages(begin, bytes)) continue;
         // Constants among the code can look like such an instruction: leave alone what is loaded.
         std::unordered_set<u64> data;
         for (u64 p = sec_lo; p + 4 <= sec_end; p += 4) {
@@ -157,7 +159,7 @@ void debug_image_mapped(const std::string& path, u64 base) {
             *gp<u32>(p) = kBrk;
             ++n;
         }
-        mprotect(gp<void>(lo), hi - lo, PROT_READ | PROT_EXEC);
+        mprotect(gp<void>(begin), bytes, PROT_READ | PROT_EXEC);
         __builtin___clear_cache(gp<char>(lo), gp<char>(hi));
     }
     logf("[trace] %zu result checks in %s", n, name.c_str());

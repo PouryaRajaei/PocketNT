@@ -129,6 +129,10 @@ private:
     bool make_private(u64 start, u64 end);
     void apply(u64 start, u64 end, u32 state, u32 prot);
     bool open_pages(u64 start, u64 end, u32 prot);
+    int page_access(u64 group, u64 start, u64 end, int prot) const;
+    bool set_access(u64 start, u64 end, int prot);
+    bool protect_page(u64 page, int host, bool clean);
+    bool discard_partial(u64 start, u64 end, bool anonymous);
     bool close_in_place(u64 start, u64 end);
     void set_marked(u64 start, u64 end);
     Region* region_at(u64 addr, u64 alloc_base);

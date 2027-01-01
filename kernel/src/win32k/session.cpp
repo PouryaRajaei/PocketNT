@@ -1,5 +1,6 @@
 #include "../syscall.hpp"
 #include "session.hpp"
+#include "../hostpage.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -60,8 +61,8 @@ static_assert(sizeof(Block) == 16);
 
 // Interior page range [a, e) strictly after the Block header + freelist link and within the block.
 void punch_range(u64 b, u64 total, u64& a, u64& e) {
-    a = align_up(b + sizeof(Block) + 8, kPage);
-    e = align_down(b + total, kPage);
+    a = host_end(b + sizeof(Block) + 8);
+    e = host_start(b + total);
 }
 
 Root* root() { return reinterpret_cast<Root*>(g_session_base); }

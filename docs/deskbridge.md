@@ -1,5 +1,19 @@
 # DeskBridge development
 
+## Memory page sizes
+
+The default desktop uses the native ARM64 kernel on both 4 KB and 16 KB Android devices. The app reads the host page size at runtime.
+
+16 KB execution is experimental. NT reports 4 KB pages and 64 KB allocation granularity. For a protection change the kernel handles up to two partial host pages separately and changes the aligned interior in one call. Code and writable data in the same host page alternate between execute and write. A fault checks the target NT region before switching. Normal loads and stores have no software translation step.
+
+Hardware permissions still apply to a whole host page. Direct accesses can reach reserved padding or a read-only subpage next to writable data. A stack guard can cover extra adjacent stack pages. Some mixed no-access protections, partial placeholder replacements and copy-on-write views that require separate physical mappings fail. Applications depending on exact 4 KB fault boundaries may behave differently. Use trusted software and keep backups.
+
+### Checking a build
+
+* Run `./scripts/check-pages.ps1 build-dev/DeskBridge.apk` and `zipalign -c -P 16 4 build-dev/DeskBridge.apk` to check the package.
+* Run `./scripts/desktop-kernel.ps1 -Ndk $ndk -PageTest` and push `build-dev/kernel/host-pages` to a unique test location under `/data/local/tmp` on the test phone. Run the executable normally and with `POCKETNT_TEST_16K=1`. Its exit status must be zero. The test checks decommit and recommit, neighbour preservation, loader protections and guard handling.
+* On a 4 KB phone, the same environment variable exercises 16 KB grouping for native Windows sessions. It does not change Android's kernel, system loader or hardware. Check the kernel log for `host page 16384`. On actual hardware, confirm `adb shell getconf PAGE_SIZE` returns `16384`, leave the override unset and check setup, desktop, app launches, graphics and shutdown.
+
 ## Desktop quick settings
 
 Click the wireless icon by the clock, press **Win+A**, or choose **Quick settings** in the app menu. The panel runs on Android over the desktop.

@@ -1,4 +1,4 @@
-param([string]$Ndk)
+param([string]$Ndk, [switch]$PageTest)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot/..").Path
@@ -8,6 +8,11 @@ $bin = "$Ndk/toolchains/llvm/prebuilt/windows-x86_64/bin".Replace('\','/')
 $compiler = "$bin/clang++.exe"
 $files = Get-ChildItem "$root/kernel/src","$root/kernel/src/nt","$root/kernel/src/win32k" -File | Where-Object Extension -CIn '.cpp','.S'
 $target = 'pocketnt'
+if ($PageTest) {
+    $target = 'host-pages'
+    $files = @($files | Where-Object FullName -ne (Resolve-Path "$root/kernel/src/main.cpp").Path)
+    $files += Get-Item "$root/tests/android-input/host_pages.cpp"
+}
 $objects = @()
 $rules = @(
     "cxx = $compiler"

@@ -10,6 +10,7 @@
 #include "../syscall.hpp"
 #include "../unaligned.hpp"
 #include "../vm.hpp"
+#include "../hostpage.hpp"
 
 namespace pn {
 
@@ -176,7 +177,7 @@ NTSYS(NtFlushVirtualMemory) {
     if (!AddressSpace::get().query(b, mi) || mi.Type != MEM_MAPPED || mi.State != MEM_COMMIT) return st::NOT_MAPPED_VIEW;
     u64 end = mi.BaseAddress + mi.RegionSize;
     if (!*size || e > end) e = end;
-    if (msync(gp<void>(b), e - b, MS_SYNC) != 0 && errno == EIO) return st::IO_DEVICE_ERROR;
+    if (msync(gp<void>(host_start(b)), e - host_start(b), MS_SYNC) != 0 && errno == EIO) return st::IO_DEVICE_ERROR;
     *base = b;
     *size = e - b;
     put_iosb(c.arg(3), st::SUCCESS, 0);

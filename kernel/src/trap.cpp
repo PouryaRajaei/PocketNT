@@ -30,6 +30,7 @@
 #include "oldlinux.hpp"
 #include "syscall.hpp"
 #include "vm.hpp"
+#include "hostpage.hpp"
 #include "win32k/session.hpp"
 
 // there are some troubles to include linux/signal.h
@@ -106,14 +107,15 @@ StackGrowth grow_stack(u64 addr) {
             return from >= to || nt_success(as.allocate(from, size, MEM_COMMIT, prot));
         };
         auto set_limit = [&](u64 v) { wow ? void(*gp<u32>(teb + 0x08) = u32(v)) : void(*gp<u64>(teb + 0x10) = v); };
+        const u64 low = std::max(floor, host_start(page));
         if (!commit(page + kPage, limit, PAGE_READWRITE)) return StackGrowth::None;  // guard pages that it jumped over
-        if (page < floor + guard) {  // the rest is for the program to handle that
-            commit(floor, page, PAGE_READWRITE);
-            set_limit(std::min(floor, page));
+        if (low < floor + guard) {  // the rest is for the program to handle that
+            commit(floor, low, PAGE_READWRITE);
+            set_limit(floor);
             return StackGrowth::Overflow;
         }
-        if (!commit(page - guard, page, PAGE_READWRITE | PAGE_GUARD)) return StackGrowth::None;
-        set_limit(page);
+        if (!commit(std::max(floor, host_start(low - guard)), low, PAGE_READWRITE | PAGE_GUARD)) return StackGrowth::None;
+        set_limit(low);
         return StackGrowth::Done;
     }
     return StackGrowth::None;
@@ -198,6 +200,10 @@ static void on_fault(int sig, siginfo_t* si, void* ucv) {
         if (host_pc(pc)) return about_to_write(f.at, 1);
         if (cpu_translated_write(uc, f.at)) return;
     }
+    // A neighbouring translated subpage can be the reason this otherwise
+    // writable address faulted. Notify the translator before reopening it.
+    if (sig == SIGSEGV && f.write && host_page() != kPage && AddressSpace::get().writable(f.at, 1))
+        about_to_write(f.at, 1);
     // The guard goes first: of several threads that come to such a page at once one gets the exception, and for the others it is open then.
     if (sig == SIGSEGV && f.grown == StackGrowth::None) {
         f.guarded = !cpu_standing() && !host_pc(pc) && AddressSpace::get().clear_guard(f.at);
