@@ -58,3 +58,7 @@ The importer reads the selected tree through Android DocumentsProvider. It uses 
 This is a file migration. PocketNT 0.5.3 filters symbolic links, desktop.ini and files marked hidden from directory listings. The importer asks for known registry and profile paths explicitly. Other unlisted entries, NT extended attributes, Android preferences, shared drives and device-specific activations cannot be guaranteed. Keep the original until you have checked your applications and files. Drive D, if enabled separately, refers to shared phone storage.
 
 The physical-device probe also exercises a separate fixture with a user profile, registry journal, test application, Unicode paths, cancellation and a mid-copy journal change. It never writes to the original PocketNT drive.
+
+## Touchscreen mouse
+
+Turn on Mouse in the desktop menu. Slide one finger to move the pointer. Tap anywhere to click at the pointer. For a right-click, hold one finger still or tap with two fingers. To drag, double-tap and hold the second tap, then move. Use one finger for a left-button drag or two for a right-button drag. Slide two fingers together to scroll or pinch to zoom. Pointer speed and size remain in the menu. There is no floating mouse panel.
