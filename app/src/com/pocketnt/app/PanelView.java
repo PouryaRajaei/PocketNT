@@ -82,6 +82,7 @@ final class PanelView extends View {
     /** Input goes to this link from now on, to a Windows of this DPI. */
     void attach(Link l, int dpi) {
         if (link != l) {
+            releaseVirtualMouse();
             inputGeneration++;
             sent = composing = "";
             typed = null;
@@ -180,7 +181,7 @@ final class PanelView extends View {
     private void syncExternalCursor() {
         ExternalOutput out = externalSync;
         if (externalTouchpad && out != null && cursorKnown && cursorX >= 0 && cursorY >= 0) {
-            out.updateLocalCursor(cursorX, cursorY, virtualButtons, clickPulseUntil);
+            out.updateLocalCursor(cursorX, cursorY, virtualButtons);
         }
     }
 
@@ -427,8 +428,7 @@ final class PanelView extends View {
         if (x < -dp(24) || y < -dp(24) || x > getWidth() + dp(24) || y > getHeight() + dp(24)) return;
         float z = Math.min(1f, Math.max(0f, (zoom - 1f) / 2f));
         float size = dp(26 + 6 * z) * pointerSize / 100;  // as large as Android's own for a mouse, unless the user wants another
-        boolean pressed = virtualButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
-        cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
+        cursorArt.draw(canvas, cursorShape, x, y, size);
         CursorArt.turn(this, cursorShape);
     }
 
@@ -940,6 +940,7 @@ final class PanelView extends View {
 
     /** A mouse: its buttons are the desktop's, and it is followed while none is down too. */
     private boolean onMouse(MotionEvent e) {
+        if (lastTapButton == MB_LEFT) flushTap();
         if (link == null) return true;
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
@@ -1211,7 +1212,6 @@ final class PanelView extends View {
     private float cursorX = -1, cursorY = -1;  // in desktop pixels
     private int virtualButtons;
     private long lastLocalCursor;              // ms when we last moved the pointer ourselves
-    private long clickPulseUntil;
     private boolean mouseTouching;
     private float mouseSpeed;                  // eased finger speed, in dp a millisecond
     private long mouseMoveAt;
@@ -1222,7 +1222,6 @@ final class PanelView extends View {
     private boolean mMoved, mDragHeld, mVbSideways;
     private final Runnable mLongPress = this::onMouseLongPress;
     private final Runnable mTwoLongPress = this::onMouseTwoLongPress;
-    private final Runnable unpulse = this::invalidate;
     private Runnable mouseModeChanged = () -> { };
 
     boolean mouseMode() { return mouseMode; }
@@ -1399,14 +1398,6 @@ final class PanelView extends View {
         if (bottom >= top) cursorY = Math.max(top, Math.min(bottom, cursorY));
     }
 
-    private void pulseCursor() {
-        clickPulseUntil = SystemClock.uptimeMillis() + 55;
-        removeCallbacks(unpulse);
-        postDelayed(unpulse, 80);
-        syncExternalCursor();
-        postInvalidateOnAnimation();
-    }
-
     /** Presses a button at the pointer and lets it go. A left click in a field brings the keyboard. */
     private void clickAtCursor(int bit) {
         virtualClick(bit);
@@ -1426,7 +1417,6 @@ final class PanelView extends View {
 
     private void virtualClick(int bit) {
         ensureCursor();
-        pulseCursor();
         int before = virtualButtons;
         virtualButtons = before | bit;
         sendCursor();
@@ -1439,9 +1429,23 @@ final class PanelView extends View {
     private int lastTapButton;
     private float lastTapX, lastTapY;
     private boolean secondTap;
+    private int dragFinger;
+
+    // Do not deliver a double-click to Windows before we know whether the
+    // second touch is a drag. A caption would maximize and a file would open.
+    private static final int TAP_WINDOW = Math.min(280, ViewConfiguration.getDoubleTapTimeout());
+    private final Runnable pendingClick = this::flushTap;
+
+    private void flushTap() {
+        removeCallbacks(pendingClick);
+        if (lastTapButton != MB_LEFT) return;
+        lastTapButton = 0;
+        if (link != null) clickAtCursor(MB_LEFT);
+    }
 
     private void tapButton(int button, long time) {
-        clickAtCursor(button);
+        if (button == MB_LEFT) postDelayed(pendingClick, TAP_WINDOW);
+        else clickAtCursor(button);
         lastTapTime = time;
         lastTapButton = secondTap ? 0 : button;
         lastTapX = mDownX;
@@ -1450,12 +1454,13 @@ final class PanelView extends View {
 
     private boolean followsTap(int button, long time) {
         return lastTapButton == button && time >= lastTapTime
-                && time - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
+                && time - lastTapTime <= TAP_WINDOW
                 && Math.hypot(mDownX - lastTapX, mDownY - lastTapY)
                     <= ViewConfiguration.get(getContext()).getScaledDoubleTapSlop();
     }
 
     private void releaseVirtualMouse() {
+        removeCallbacks(pendingClick);
         lastTapButton = 0;
         secondTap = false;
         removeCallbacks(mLongPress);
@@ -1477,11 +1482,8 @@ final class PanelView extends View {
     private void onMouseLongPress() {
         if (mDoing != M_ONE || mMoved || mDragHeld) return;
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        if (secondTap) startDrag(MB_LEFT);
-        else {
-            mDoing = M_DONE;
-            clickAtCursor(MB_RIGHT);
-        }
+        mDoing = M_DONE;
+        clickAtCursor(MB_RIGHT);
     }
 
     private void onMouseTwoLongPress() {
@@ -1539,16 +1541,26 @@ final class PanelView extends View {
                 mMoved = false;
                 mDragHeld = false;
                 mDoing = M_ONE;
-                sendCursor();
                 secondTap = followsTap(MB_LEFT, e.getEventTime());
-                if (lastTapButton == MB_LEFT) lastTapButton = 0;
-                postDelayed(mLongPress, secondTap ? 180 : ViewConfiguration.getLongPressTimeout());
+                if (secondTap) {
+                    removeCallbacks(pendingClick);
+                    lastTapButton = 0;
+                } else flushTap();
+                // The second contact is the actual down event, even before any motion.
+                if (secondTap) {
+                    removeCallbacks(matchKeyboard);
+                    dragFinger = e.getPointerId(0);
+                    startDrag(MB_LEFT);
+                } else {
+                    sendCursor();
+                    postDelayed(mLongPress, ViewConfiguration.getLongPressTimeout());
+                }
                 invalidate();
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
                 removeCallbacks(mLongPress);
                 removeCallbacks(mTwoLongPress);
-                if (mDoing == M_DONE) return true;
+                if (mDoing == M_DONE || (mDoing == M_ONE && mDragHeld)) return true;
                 if (e.getPointerCount() >= 3) {
                     lastTapButton = 0;
                     if (mDragHeld) releaseDrag();
@@ -1588,7 +1600,7 @@ final class PanelView extends View {
                     padRippleY = averageAll(e, false);
                 }
                 if (mDoing == M_DONE) return true;
-                if (mDoing == M_PAN || e.getPointerCount() >= 3) {
+                if (mDoing == M_PAN || (e.getPointerCount() >= 3 && !(mDoing == M_ONE && mDragHeld))) {
                     panMouse(e);
                     return true;
                 }
@@ -1602,18 +1614,19 @@ final class PanelView extends View {
                     if (externalTouchpad) invalidate();
                     return true;
                 }
-                if (e.getPointerCount() > 1) {
+                if (e.getPointerCount() > 1 && !(mDoing == M_ONE && mDragHeld)) {
                     twoFingersMouse(e);
                     return true;
                 }
                 if (mDoing == M_ONE) {
-                    float x = e.getX(), y = e.getY();
+                    int finger = mDragHeld ? e.findPointerIndex(dragFinger) : 0;
+                    if (finger < 0) return true;
+                    float x = e.getX(finger), y = e.getY(finger);
                     float dx = x - mLastX, dy = y - mLastY;
                     if (!mMoved && Math.hypot(x - mDownX, y - mDownY) > dp(2)) {
                         mMoved = true;
                         removeCallbacks(mLongPress);
                         lastTapButton = 0;
-                        if (secondTap) startDrag(MB_LEFT);
                         // Consume the tap slop without jumping when a drag starts.
                         float distance = (float) Math.hypot(x - mDownX, y - mDownY);
                         float fraction = 1 - dp(2) / distance;
@@ -1628,6 +1641,12 @@ final class PanelView extends View {
                 return true;
             case MotionEvent.ACTION_POINTER_UP:
                 removeCallbacks(mTwoLongPress);
+                if (mDoing == M_ONE && mDragHeld) {
+                    if (e.getPointerId(e.getActionIndex()) != dragFinger) return true;
+                    releaseDrag();
+                    mDoing = M_DONE;
+                    return true;
+                }
                 if (mDoing == M_TWO && !mMoved && e.getPointerCount() == 2 && e.getEventTime() - mTwoDownTime < 350)
                     tapButton(MB_RIGHT, e.getEventTime());
                 if (mDoing == M_TWO_DRAG) releaseDrag();
@@ -1651,8 +1670,13 @@ final class PanelView extends View {
                 removeCallbacks(mLongPress);
                 removeCallbacks(mTwoLongPress);
                 if (mDoing == M_ONE) {
-                    if (mMoved || mDragHeld) releaseDrag();
-                    else tapButton(MB_LEFT, e.getEventTime());
+                    if (mMoved || mDragHeld) {
+                        releaseDrag();
+                        if (secondTap && !mMoved) {
+                            if (e.getEventTime() - e.getDownTime() < 200) clickAtCursor(MB_LEFT);
+                            else postDelayed(matchKeyboard, 250);
+                        }
+                    } else tapButton(MB_LEFT, e.getEventTime());
                 } else if (mDragHeld) {
                     releaseDrag();
                 }
@@ -1666,6 +1690,7 @@ final class PanelView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(pendingClick);
                 lastTapButton = 0;
                 removeCallbacks(mLongPress);
                 removeCallbacks(mTwoLongPress);
@@ -2061,6 +2086,7 @@ final class PanelView extends View {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (lastTapButton == MB_LEFT) flushTap();
         if (link == null) return super.onKeyDown(keyCode, event);
         // Shift, which Windows has already when the input method lets it through.
         if (fromKeyboard(event) && event.getRepeatCount() == 0 && held.containsKey(keyCode)

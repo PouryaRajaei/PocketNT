@@ -13,7 +13,7 @@ import android.view.View;
 /**
  * Draws the pointer of the virtual mouse itself, in a square of 24 by 24 units, from the shapes
  * Windows names with IDC_ numbers. Each shape has a hot spot, the point that sits on the pointer.
- * The shapes are our own: a dark pointer or a white one with a dark edge, whichever stands out.
+ * Use a white desktop arrow with a thin dark border and a soft offset shadow.
  * A pointer that a program brings itself is drawn as it is.
  */
 final class CursorArt {
@@ -59,11 +59,11 @@ final class CursorArt {
 
     /**
      * Draws `shape` (an IDC_ number) with its hot spot at (x, y). `size` is the 24-unit square in
-     * pixels, and `press` shrinks the pointer a little while a button is down.
+     * pixels. Keep the hotspot and scale stable throughout a click or drag.
      */
-    void draw(Canvas c, int shape, float x, float y, float size, float press) {
+    void draw(Canvas c, int shape, float x, float y, float size) {
         if (shape == 1 && picture != null) {
-            float scale = size / 24f * press / pictureUnit;
+            float scale = size / 24f / pictureUnit;
             float left = x - (pictureX + 0.5f) * scale, top = y - (pictureY + 0.5f) * scale;
             oval.set(left, top, left + picture.getWidth() * scale, top + picture.getHeight() * scale);
             c.drawBitmap(picture, null, oval, smooth);
@@ -96,13 +96,13 @@ final class CursorArt {
             case 32649:  // IDC_HAND
                 kind = HAND; hx = 10.4f; hy = 3.2f; break;
             case 32650:  // IDC_APPSTARTING
-                kind = BUSY; hx = 4.4f; hy = 2.2f; break;
+                kind = BUSY; hx = 4f; hy = 1.5f; break;
             default:  // IDC_ARROW and the help one
-                kind = ARROW; hx = 4.4f; hy = 2.2f; break;
+                kind = ARROW; hx = 4f; hy = 1.5f; break;
         }
         c.save();
         c.translate(x, y);
-        c.scale(size / 24f * press, size / 24f * press);
+        c.scale(size / 24f, size / 24f);
         c.translate(-hx, -hy);
         if (rotate != 0) c.rotate(rotate, 12, 12);
         switch (kind) {
@@ -138,19 +138,15 @@ final class CursorArt {
 
     private void arrow(Canvas c) {
         path.reset();
-        path.moveTo(4.5f, 2f);
-        path.lineTo(4.5f, 19.4f);
-        path.lineTo(9f, 15.1f);
-        path.lineTo(12f, 21.2f);
-        path.lineTo(14.5f, 20f);
-        path.lineTo(11.6f, 14.1f);
-        path.lineTo(17.6f, 14.1f);
+        path.moveTo(4f, 1.5f);
+        path.lineTo(4f, 18.2f);
+        path.lineTo(8.25f, 14f);
+        path.lineTo(11.6f, 21.8f);
+        path.lineTo(14.55f, 20.55f);
+        path.lineTo(11.2f, 12.85f);
+        path.lineTo(17.25f, 12.85f);
         path.close();
-        fill.setColor(DARK);
-        line.setColor(WHITE);
-        line.setStrokeWidth(1.65f);
-        c.drawPath(path, fill);
-        c.drawPath(path, line);
+        desktopFill(c, 1.1f);
     }
 
     /** Lines in white with a dark core, which stand out on anything. */
@@ -196,7 +192,7 @@ final class CursorArt {
         path.lineTo(7f, 13.1f);
         path.lineTo(7f, 16f);
         path.close();
-        darkFill(c, 1.4f);
+        desktopFill(c, 1.4f);
     }
 
     private void move(Canvas c) {
@@ -226,12 +222,20 @@ final class CursorArt {
         path.lineTo(11.1f, 5.8f);
         path.lineTo(8.8f, 5.8f);
         path.close();
-        darkFill(c, 1.25f);
+        desktopFill(c, 1.25f);
     }
 
-    private void darkFill(Canvas c, float width) {
-        fill.setColor(DARK);
-        line.setColor(WHITE);
+    private void desktopFill(Canvas c, float width) {
+        c.save();
+        c.translate(0.65f, 1.1f);
+        fill.setColor(0x43000000);
+        c.drawPath(path, fill);
+        line.setColor(0x24000000);
+        line.setStrokeWidth(width + 0.9f);
+        c.drawPath(path, line);
+        c.restore();
+        fill.setColor(WHITE);
+        line.setColor(0xFF080808);
         line.setStrokeWidth(width);
         c.drawPath(path, fill);
         c.drawPath(path, line);

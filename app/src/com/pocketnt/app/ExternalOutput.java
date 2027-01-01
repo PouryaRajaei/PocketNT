@@ -81,7 +81,6 @@ final class ExternalOutput {
     private int cursorShape = 1;
     private final CursorArt cursorArt = new CursorArt();
     private int cursorButtons;
-    private long clickPulseUntil;
     private Rect cursorClip;
     private final Rect caret = new Rect();
     private String composing = "";
@@ -473,12 +472,11 @@ final class ExternalOutput {
     private long lastLocalMove;
 
     /** Called immediately on the main thread when the phone touchpad or captured mouse moves the cursor. */
-    void updateLocalCursor(float x, float y, int buttons, long pulseUntil) {
+    void updateLocalCursor(float x, float y, int buttons) {
         cursorX = x;
         cursorY = y;
         cursorKnown = true;
         cursorButtons = buttons;
-        clickPulseUntil = pulseUntil;
         lastLocalMove = SystemClock.uptimeMillis();
         clampCursor();
         ExternalDisplayView v = view;
@@ -688,8 +686,7 @@ final class ExternalOutput {
             float y = dst.top + cursorY * dst.height() / b.getHeight();
             float density = getResources().getDisplayMetrics().density;
             float size = Math.max(18f, 24f * density) * pointerSize / 100f;
-            boolean pressed = cursorButtons != 0 || SystemClock.uptimeMillis() < clickPulseUntil;
-            cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
+            cursorArt.draw(canvas, cursorShape, x, y, size);
             CursorArt.turn(this, cursorShape);
         }
 

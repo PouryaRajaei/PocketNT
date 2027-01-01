@@ -38,9 +38,17 @@ public final class InputProbe extends Instrumentation {
                 if (error != null) throw error;
                 StringBuilder text = new StringBuilder();
                 boolean click = false, moved = false, leftDrag = false, rightDrag = false, right = false, wheel = false;
-                int buttons = -1;
+                boolean heldBeforeMove = false, releasedOnLift = false;
+                int buttons = -1, leftDowns = 0;
                 for (String line; (line = lines.readLine()) != null && !line.equals("t END"); ) {
-                    if (line.startsWith("m ")) buttons = Integer.parseInt(line.split(" ")[3]);
+                    if (line.equals("t HOLD")) { heldBeforeMove = buttons == 1; continue; }
+                    if (line.equals("t LIFT")) { releasedOnLift = buttons == 0 && leftDowns == 1; continue; }
+                    if (line.equals("t DOUBLE")) { check(leftDowns == 3 && buttons == 0, "quick double tap"); continue; }
+                    if (line.startsWith("m ")) {
+                        int next = Integer.parseInt(line.split(" ")[3]);
+                        if (next == 1 && buttons != 1) leftDowns++;
+                        buttons = next;
+                    }
                     if (line.matches("m [0-9]+ [0-9]+ 1 [1-9][0-9]* 0")) leftDrag = true;
                     if (line.matches("m [0-9]+ [0-9]+ 2 [1-9][0-9]* 0")) rightDrag = true;
                     if (line.matches("m [0-9]+ [0-9]+ 2")) right = true;
@@ -51,11 +59,12 @@ public final class InputProbe extends Instrumentation {
                     if (line.matches("m [0-9]+ [0-9]+ 0 [1-9][0-9]* 0")) moved = true;
                 }
                 check(text.toString().equals("سلام!bookoo"), "wire text " + text);
+                check(heldBeforeMove && releasedOnLift, "second contact must press immediately and release on lift");
                 check(click && moved, "click=" + click + ", move=" + moved);
                 check(leftDrag && rightDrag && right && wheel && buttons == 0,
                         "left drag=" + leftDrag + ", right drag=" + rightDrag + ", right=" + right + ", wheel=" + wheel + ", held=" + buttons);
                 importChecks();
-                result.putString("result", "PASS: import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, both drags, right-click, scroll and release");
+                result.putString("result", "PASS: import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, immediate hold, both drags, right-click, scroll and release");
                 finish(-1, result);
             } finally { link.close(); }
         } catch (Throwable t) {
@@ -169,8 +178,18 @@ public final class InputProbe extends Instrumentation {
             MotionEvent event = MotionEvent.obtain(t, t + i * 12, action, i < 3 ? 100 : 150, 500, 0);
             panel.dispatchTouchEvent(event);
             event.recycle();
+            if (i == 2) link.text("HOLD");
+            if (i == 4) link.text("LIFT");
             i++;
         }
+        for (int action : new int[]{0, 1, 0, 1}) {
+            long down = t + 400 + ((i - 5) / 2) * 90;
+            MotionEvent event = MotionEvent.obtain(down, down + action * 30, action, 100, 500, 0);
+            panel.dispatchTouchEvent(event);
+            event.recycle();
+            i++;
+        }
+        link.text("DOUBLE");
         twoFingers(panel, t + 800, 0, 0);
         twoFingers(panel, t + 900, 80, 0);
         twoFingers(panel, t + 1700, 0, 160);
