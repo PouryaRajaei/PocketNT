@@ -288,7 +288,7 @@ public final class MainActivity extends PanelActivity {
         addKeyboardSwitches();
         barButton(R.string.keyboard_layouts, R.drawable.ic_menu_keyboard, () -> KeyboardLayouts.show(this));
         addScreenKeysButton();
-        addDockButton();
+        addPointerSizeButton();
         barButton(R.string.bar_own_window, R.drawable.ic_menu_window, this::popOut);
         barButton(R.string.bar_shortcut, R.drawable.ic_menu_home, () -> {
             Session.Window w = session.frontWindow();

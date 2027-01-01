@@ -37,8 +37,14 @@ public final class InputProbe extends Instrumentation {
                 });
                 if (error != null) throw error;
                 StringBuilder text = new StringBuilder();
-                boolean click = false, moved = false;
+                boolean click = false, moved = false, leftDrag = false, rightDrag = false, right = false, wheel = false;
+                int buttons = -1;
                 for (String line; (line = lines.readLine()) != null && !line.equals("t END"); ) {
+                    if (line.startsWith("m ")) buttons = Integer.parseInt(line.split(" ")[3]);
+                    if (line.matches("m [0-9]+ [0-9]+ 1 [1-9][0-9]* 0")) leftDrag = true;
+                    if (line.matches("m [0-9]+ [0-9]+ 2 [1-9][0-9]* 0")) rightDrag = true;
+                    if (line.matches("m [0-9]+ [0-9]+ 2")) right = true;
+                    if (line.startsWith("w ")) wheel = true;
                     if (line.startsWith("t ")) text.append(line.substring(2));
                     if (line.equals("k 8 1")) text.deleteCharAt(text.length()-1);
                     if (line.matches("m [0-9]+ [0-9]+ 1")) click = true;
@@ -46,8 +52,10 @@ public final class InputProbe extends Instrumentation {
                 }
                 check(text.toString().equals("سلام!bookoo"), "wire text " + text);
                 check(click && moved, "click=" + click + ", move=" + moved);
+                check(leftDrag && rightDrag && right && wheel && buttons == 0,
+                        "left drag=" + leftDrag + ", right drag=" + rightDrag + ", right=" + right + ", wheel=" + wheel + ", held=" + buttons);
                 importChecks();
-                result.putString("result", "PASS: import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click and movement");
+                result.putString("result", "PASS: import, cancel, journal change, portrait IME overlay, composition, reconnect, repeats, click, movement, both drags, right-click, scroll and release");
                 finish(-1, result);
             } finally { link.close(); }
         } catch (Throwable t) {
@@ -163,6 +171,40 @@ public final class InputProbe extends Instrumentation {
             event.recycle();
             i++;
         }
+        twoFingers(panel, t + 800, 0, 0);
+        twoFingers(panel, t + 900, 80, 0);
+        twoFingers(panel, t + 1700, 0, 160);
+        for (int action : new int[]{0, 2, 1}) {
+            MotionEvent event = MotionEvent.obtain(t + 2300, t + 2300 + i++ * 12, action,
+                    action == 0 ? 100 : 150, 500, 0);
+            panel.dispatchTouchEvent(event);
+            event.recycle();
+        }
         link.text("END");
+    }
+
+    private static void twoFingers(PanelView panel, long t, int dx, int dy) {
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[2];
+        MotionEvent.PointerCoords[] xy = new MotionEvent.PointerCoords[2];
+        for (int j = 0; j < 2; j++) {
+            props[j] = new MotionEvent.PointerProperties();
+            props[j].id = j;
+            props[j].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            xy[j] = new MotionEvent.PointerCoords();
+            xy[j].x = 160 + j * 110;
+            xy[j].y = 350;
+        }
+        int i = 0;
+        for (int action : new int[]{0, 261, 2, 262, 1}) {
+            if (action == 2) for (MotionEvent.PointerCoords point : xy) {
+                point.x += dx;
+                point.y += dy;
+            }
+            MotionEvent event = MotionEvent.obtain(t, t + i++ * 12, action,
+                    action == 0 || action == 1 ? 1 : 2, props, xy, 0, 0, 1, 1, 0, 0,
+                    android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+            panel.dispatchTouchEvent(event);
+            event.recycle();
+        }
     }
 }

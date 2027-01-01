@@ -51,7 +51,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     private TextView barClose;
     private ScrollView barFrame;
     private LinearLayout front, more;  // the pages of the bar: what everyone needs, and the rest
-    private MouseDock mouseDock;
     private ScreenKeys screenKeys;
     boolean keyboardShown;  // Android's
     protected final Handler main = new Handler(Looper.getMainLooper());
@@ -128,7 +127,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         handle.setContentDescription(getString(R.string.bar_handle));
         colorBar();
         keys.color();
-        mouseDock.color();
         screenKeys.color();
         colorKeyboardButton();
         bar.setVisibility(View.GONE);
@@ -751,17 +749,12 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
         addKeyboardButton(frame);
 
-        MouseDock dock = new MouseDock(this, panel);
-        mouseDock = dock;
-        frame.addView(dock, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.TOP));
         frame.addOnLayoutChangeListener((v, l, t, right, b, ol, ot, oldRight, ob) -> {
             if (right - l == oldRight - ol && b - t == ob - ot) return;
-            dock.post(dock::place);
             keyboardButton.post(() -> placeKeyboardButton());
             screenKeys.place();
             placeShortcuts(sideCamera);
         });
-        dock.setVisibility(View.GONE);
         screenKeys = new ScreenKeys(frame, panel, () -> session.gamepads());
 
         panel.onKeyboard(height -> {
@@ -774,11 +767,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             if (panel.isExternalTouchpad()) matchExternalKeys();
             else {
                 matchKeyboardButton();
-                refreshMouseDock();
+                refreshPointerSettings();
             }
             return height > 0 ? dp(40) : 0;
         });
-        panel.onMouseMode(this::refreshMouseDock);
+        panel.onMouseMode(this::refreshPointerSettings);
         panel.onPointerSeen((x, y) -> {
             if (x + panel.getX() == pointerX && y + panel.getY() == pointerY) return;
             pointerX = x + panel.getX();
@@ -786,7 +779,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             matchButtons();
         });
         restSoon();
-        refreshMouseDock();
+        refreshPointerSettings();
 
         frame.setOnApplyWindowInsetsListener((v, in) -> {
             // The camera can cover the bar even when Windows uses the whole screen. The handle stays at the edge, above the camera.
@@ -834,7 +827,6 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     private void matchButtons() {
-        mouseDock.setAlpha(resting ? 0 : nearPointer(mouseDock) ? SEE_THROUGH : 1);
         if (!keyboardButton.isPressed()) keyboardButton.setAlpha(resting ? 0 : nearPointer(keyboardButton) ? SEE_THROUGH : KEYBOARD_BUTTON);
     }
 
@@ -849,11 +841,10 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     /** A touch shows the buttons. One on a button that was hidden does no more than that. */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        if (panel == null || mouseDock == null) return super.dispatchTouchEvent(e);
+        if (panel == null || keyboardButton == null) return super.dispatchTouchEvent(e);
         int what = e.getActionMasked();
         if (what == MotionEvent.ACTION_DOWN) {
-            waking = resting && (mouseDock.isShown() && within(mouseDock, e.getX(), e.getY(), 0)
-                    || keyboardButton.isShown() && within(keyboardButton, e.getX(), e.getY(), 0));
+            waking = resting && keyboardButton.isShown() && within(keyboardButton, e.getX(), e.getY(), 0);
             resting = false;
             panel.hidePointer(false);
             panel.removeCallbacks(rest);
@@ -975,7 +966,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
             return;
         }
         matchKeyboardButton();
-        refreshMouseDock();
+        refreshPointerSettings();
     }
 
     private void matchKeyboardButton() {
@@ -1237,7 +1228,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         keyboardColors();
         matchKeyboardButton();
         matchHandle();
-        refreshMouseDock();
+        refreshPointerSettings();
     }
 
     /** On the desktop the taskbar's button opens the bar, and the handle is there only while that cannot be reached. */
@@ -1269,7 +1260,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (on && externalKeys != null) externalKeys.release();
         if (on) showMore(false);
         bar.setVisibility(on ? View.VISIBLE : View.GONE);
-        refreshMouseDock();  // it would lie on the bar
+        refreshPointerSettings();
         matchCapture();
         if (on) handle.setAlpha(1);
         else quietHandle();
@@ -1365,23 +1356,19 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     protected void toggleMouseMode() {
         if (panel == null) return;
         panel.toggleMouse();
-        refreshMouseDock();
+        refreshPointerSettings();
     }
 
-    private void refreshMouseDock() {
-        if (mouseDock == null || panel == null) return;
+    private void refreshPointerSettings() {
+        if (panel == null) return;
         matchScreenKeys();
-        mouseDock.setVisibility(!externalKeysShown() && panel.mouseMode() && wantsDock() && !keyboardShown && !softShown() && bar.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
-        if (dockButton == null) return;
-        dockButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
         if (pointerButton != null) {
             pointerButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
             pointerButton.setText(getString(R.string.pointer_size, pointerSize()));
         }
-        dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
     }
 
-    private TextView dockButton, screenKeysButton;
+    private TextView screenKeysButton;
 
     private void matchScreenKeys() {
         if (screenKeys == null) return;  // the bar is made first
@@ -1395,27 +1382,16 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchScreenKeys();
     }
 
-    private boolean wantsDock() {
-        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("dock shown", true);
-    }
-
-    /** Shows or hides the buttons of the virtual mouse, whose gestures do without them. It is there while that mouse is on. */
-    protected void addDockButton() {
-        dockButton = barButton(R.string.mouse_dock, R.drawable.ic_menu_dock, () -> {
-            boolean on = !wantsDock();
-            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("dock shown", on).apply();
-            refreshMouseDock();
-            if (!on) Toast.makeText(this, R.string.mouse_dock_off, Toast.LENGTH_LONG).show();
-        });
+    protected void addPointerSizeButton() {
         // The pointer's size, one after the other.
         pointerButton = barButton(R.string.pointer_size, R.drawable.ic_menu_mouse, () -> {
             int now = pointerSize(), next = now == 100 ? 75 : now == 75 ? 50 : now == 50 ? 150 : 100;
             getSharedPreferences("app", MODE_PRIVATE).edit().putInt("pointer size", next).apply();
             if (panel != null) panel.setPointerSize(next);
             session.external().syncSettings();
-            refreshMouseDock();
+            refreshPointerSettings();
         });
-        refreshMouseDock();
+        refreshPointerSettings();
     }
 
     private TextView pointerButton;

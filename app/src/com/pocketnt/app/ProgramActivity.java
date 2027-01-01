@@ -115,7 +115,7 @@ public final class ProgramActivity extends PanelActivity {
 
         addKeyboardSwitches();
         addScreenKeysButton();
-        addDockButton();
+        addPointerSizeButton();
         addCaptureButton();
     }
 
